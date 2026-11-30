@@ -1,0 +1,139 @@
+# Installing modbus-bridge
+
+**State on 2026-12-01** (commit `83db9cf`, version 0.0.1). This is an early, read-only bridge for people comfortable with a terminal. It has been tested against the [FranklinWH gateway emulator](https://pypi.org/project/franklinwh-gateway-emulator/) only, never a real device. Things will change; check the date.
+
+## 1. What it does today, and what it does not
+
+**Works today:**
+
+1. **Reads a SunSpec device over Modbus TCP.** It finds the SunSpec models, works out which points the device really implements, and polls them every 5 seconds.
+2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
+3. **Has a REST API** with a token: devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
+4. **Has a read-only web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; and the audit log.
+5. **Feeds Home Assistant through MQTT Discovery**, with a second program: entities appear by themselves and go unavailable when the bridge stops.
+6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
+
+**Does not do today:**
+
+1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
+2. **One device per bridge.** For two devices, run two bridges on two ports.
+3. **No installed commands.** You start it with `python -m modbus_bridge.serve` and `python -m modbus_bridge.mqtt`.
+4. **The quirks are off unless you name them** with `--quirks`, as in section 4.
+5. **MQTT has no login and no TLS.** The publisher can only use a broker that allows anonymous connections. Home Assistant's Mosquitto add-on needs a login by default, so it will not connect to it as it is.
+6. **No editing in the web page.** User quirks are added through the API only.
+7. **No service, Docker image or Home Assistant add-on.** It runs in a terminal and stops when you close it.
+8. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
+9. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
+10. **The API is plain HTTP.** Keep it on `127.0.0.1` (the default), or on a network you trust.
+
+## 2. What you need
+
+1. **Python 3.12 or newer.**
+2. **A Modbus TCP device that speaks SunSpec**, with its address, port (usually 502) and unit id (usually 1).
+3. **Only one Modbus client at a time.** Many devices, the FranklinWH aGate among them, handle one client badly. Stop any other integration that reads the same device first.
+4. For Home Assistant: an **MQTT broker that allows anonymous connections** (see section 1, item 5), with MQTT set up in Home Assistant.
+
+## 3. Install
+
+```sh
+python3.12 -m venv ~/modbus-bridge-venv
+~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
+```
+
+Make an API token. Every API call and the web page need it. It is read from a file, so it does not show in the process list:
+
+```sh
+~/modbus-bridge-venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.modbus-bridge-token
+chmod 600 ~/.modbus-bridge-token
+```
+
+## 4. Run the bridge
+
+The quirk sets and the PICS profile are installed with the package. This finds them:
+
+```sh
+PKG=$(~/modbus-bridge-venv/bin/python -c "import modbus_bridge, os; print(os.path.dirname(modbus_bridge.__file__))")
+```
+
+Start the bridge. Replace `192.0.2.10` with your device's address:
+
+```sh
+~/modbus-bridge-venv/bin/python -m modbus_bridge.serve \
+  --device-host 192.0.2.10 --device-port 502 --unit 1 \
+  --token-file ~/.modbus-bridge-token \
+  --quirks "$PKG/quirk_sets"
+```
+
+For a **FranklinWH aGate**, also add `--pics "$PKG/pics_profiles/SM-000028.json"`. It is the aGate's published SunSpec certificate: it says which points are implemented and gives the certified values and ranges.
+
+Other options:
+
+| Option | Default | What it does |
+|---|---|---|
+| `--interval` | 5 | Seconds between polls |
+| `--listen-host`, `--listen-port` | 127.0.0.1, 8080 | Where the API and web page listen |
+| `--device-id` | `unit1` | The device's name in API paths |
+| `--quirk-off ID` | none | Switch off one quirk (repeatable) |
+| `--user-quirks DIR` | off | Keep your own quirks in this folder |
+
+On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
+
+## 5. The web page
+
+Open <http://127.0.0.1:8080/ui> and paste the token from `~/.modbus-bridge-token`.
+
+The device, with its points grouped by SunSpec model. This is the full view: address, type, PICS status, certified value and range for each point:
+
+![Full view of model 702](docs/images/install/ui-full-702.png)
+
+The simple view shows only the points Home Assistant enables by default:
+
+![Simple view](docs/images/install/ui-simple.png)
+
+The Quirks tab lists every quirk with its reason and source, and whether it applies to this device:
+
+![Quirks tab](docs/images/install/ui-quirks.png)
+
+## 6. Home Assistant (MQTT)
+
+With the bridge running, start the publisher in a second terminal. Replace `192.0.2.20` with your broker's address:
+
+```sh
+~/modbus-bridge-venv/bin/python -m modbus_bridge.mqtt \
+  --api-url http://127.0.0.1:8080 --token-file ~/.modbus-bridge-token \
+  --device-id unit1 --mqtt-host 192.0.2.20 --mqtt-port 1883
+```
+
+The device appears in Home Assistant under **Settings → Devices & services → MQTT**. Measurements (inverter, battery, meter) are enabled; settings and curves are created but disabled, and can be enabled one by one. When the publisher stops, the entities show as unavailable.
+
+## 7. Try it without a device
+
+The FranklinWH gateway emulator behaves like an aGate on your own computer:
+
+```sh
+python3.12 -m venv ~/emulator-venv
+~/emulator-venv/bin/pip install franklinwh-gateway-emulator==0.3.3
+~/emulator-venv/bin/franklinwh-emulator serve --host 127.0.0.1 --port 5502 --setup in-service --no-control
+```
+
+Then start the bridge as in section 4, with `--device-host 127.0.0.1 --device-port 5502` and the aGate PICS profile. If a port is in use, pick another; the emulator's own fleet page uses 5020–5119.
+
+## 8. The API
+
+All paths start with `/api/v1` and need the header `Authorization: Bearer <token>`, except `/api/v1/health`. For example:
+
+```sh
+curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8080/api/v1/devices/unit1/points
+```
+
+| Path | What it gives |
+|---|---|
+| `/devices` and `/devices/{id}` | The device, its identity and its SunSpec models |
+| `/devices/{id}/points` | Every point's value, units and quirks |
+| `/devices/{id}/point-info` | Where each point is read, and what the PICS says about it |
+| `/devices/{id}/quirks` | The quirks, with their reasons and sources |
+| `/devices/{id}/registers?address=N&count=C` | Registers exactly as the device gives them, with no quirk |
+| `/devices/{id}/events` | A stream of changes (server-sent events) |
+| `/devices/{id}/user-quirks` | Your own quirks, and their audit log |
+
+The full list is at <http://127.0.0.1:8080/docs> while the bridge runs.
