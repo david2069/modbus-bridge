@@ -295,6 +295,23 @@ hilman2 lists no EVSE (car charger).
 | P4 | Takeover of existing integrations | The cjne takeover test is repeated with modbus-bridge |
 | P5 | General bridge functions for any supported device, built on modbus-connection: writes and sequences (after P2W), a scheduler, tariffs, alerts and diagnostics. Each is device-neutral and uses the neutral labels (N7, N8), not FranklinWH names. The FranklinWH bridge is one source of ideas, not a target to copy (owner, 2026-11-16) | One function at a time, each agreed first; each works against the emulator and a non-FranklinWH test device |
 
+### Queue Q1–Q6: install, Home Assistant and two-way (draft for review, 2026-12-04)
+
+From a read-only review on 2026-12-02 of how franklinwh-direct-connect-bridge (v0.5.53) and franklinwh-modbus-bridge (v0.2.74) are installed and feed Home Assistant. Ideas only; reused code is credited (D12.4). One step at a time, each with its own yes and test plan.
+
+| # | Step | Done when |
+|---|---|---|
+| Q1 | **MQTT that a normal Home Assistant can use.** Username and password read from a file, like the API token. TLS that is really applied, with a CA file option and no "insecure" mode by default. On HAOS, the broker is found through the Supervisor (`services/mqtt`), with no typing. Discovery is sent again when HA restarts (`homeassistant/status` = `online`). An `origin` block in each config. | The publisher connects to a broker that needs a login, and to one that needs TLS, with the login and TLS refused when wrong; Supervisor discovery is tested with a fake Supervisor; HA restart is tested on the broker |
+| Q2 | **One command to run it.** Installed commands (`modbus-bridge`), and the publisher can run inside the bridge process as an option, so a container or add-on runs one program. The separate publisher stays. | `pip install` gives the command; one process serves the API and publishes |
+| Q3 | **Docker.** One image, a health check that does no device I/O, a data folder for the token and user quirks, and a compose example with Mosquitto. | The image starts on the emulator, its health check passes, and stops cleanly |
+| Q4 | **Home Assistant add-on (optional install).** Ingress to the web page; options read from `/data/options.json` in Python (never through a shell file, see franklinwh-direct-connect-bridge #915); the broker from Q1; ready-made images for aarch64 and amd64. | The add-on installs and runs on a test HAOS against the emulator, and its entities appear |
+| Q5 | **Several devices in one process.** Each device keeps its own lock (rule 7), poller and HA device. | Two emulators served by one bridge, each with correct data |
+| Q6 | **Writes (P2W) and two-way HA entities.** Guards, from franklinwh-modbus-bridge and our own: writes off by default; only a fixed list of commands; values clamped to the device's own SunSpec ratings; the device lock; an audit log of who asked; a read-back after each write; a revert timer where the device has one; risky actions (mode changes, off-grid) cannot be done by one HA tap. Optional FranklinWH extra: battery dispatch through the aGate 17000 registers, through the `franklinwh-modbus` library and its map only, labelled experimental (franklinwh-modbus #157). | Each write passes its own test plan against the emulator |
+
+**Not copied from the sibling bridges:** a TLS setting that is stored but never applied; MQTT passwords stored where the API can return them; a global write switch that always allows writes; add-on options loaded through a shell file.
+
+**Left for later:** a setup wizard, backups of settings, a "bridge alive" HA device that stays up when the device is down, cleanup of entities the bridge can prove it published, and HTTPS for the API.
+
 ## 6. Decisions (owner, 2026-11-03)
 
 - **D1.** The project is `modbus-bridge`, built on `modbus-connection`.
@@ -323,7 +340,7 @@ hilman2 lists no EVSE (car charger).
   1. Paths carry a version from the start: `/api/v1/...`.
   2. Clients that are programs (the MQTT publisher, modules) use API tokens. Browser sessions are for people only.
   3. Switching a module off stops its background work, not only its pages.
-  4. Ideas may be taken from franklinwh-modbus-bridge, and any reused code is credited (rule 10). FranklinWH-only parts, such as its wiring, its names and its 17000 registers, are not used (owner, 2026-11-16).
+  4. Ideas may be taken from franklinwh-modbus-bridge, and any reused code is credited (rule 10). FranklinWH-only parts, such as its wiring and its names, are not used (owner, 2026-11-16). The aGate 17000 registers may now be used, through franklinwh-modbus only and labelled experimental (owner, 2026-12-03; franklinwh-modbus #157).
   5. Importers ask the user again for passwords and tokens; they are never copied from an old database.
   6. Imported schedules need a table from FranklinWH action and condition names to the neutral labels (N7, N8). This is settled with the label review in P2.
 
