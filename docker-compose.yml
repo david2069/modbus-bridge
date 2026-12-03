@@ -1,0 +1,41 @@
+# modbus-bridge with a Mosquitto broker (queue step Q3). See INSTALL.md section 9.
+# Before the first start, put the API token and the broker password in
+# ./data/bridge and make the broker user; INSTALL.md shows how.
+services:
+  modbus-bridge:
+    build: .
+    image: modbus-bridge:local
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    # The API is plain HTTP, so it is published on this computer only.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data/bridge:/data
+    # Replace 192.0.2.10 with your device's address. For a FranklinWH aGate,
+    # add: --pics /app/pics_profiles/SM-000028.json
+    command:
+      - run
+      - --device-host=192.0.2.10
+      - --device-port=502
+      - --unit=1
+      - --token-file=/data/token
+      - --quirks=/app/quirk_sets
+      - --listen-host=0.0.0.0
+      - --listen-port=8080
+      - --mqtt
+      - --mqtt-host=mosquitto
+      - --mqtt-port=1883
+      - --mqtt-username=modbus-bridge
+      - --mqtt-password-file=/data/mqtt-password
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    # Home Assistant connects here; leave this out if HA runs in this compose file too.
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./docker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./data/mosquitto:/mosquitto/data

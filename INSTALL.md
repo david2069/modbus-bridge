@@ -18,9 +18,9 @@
 1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
 2. **One device per bridge.** For two devices, run two bridges on two ports.
 3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
-4. **No Home Assistant add-on yet** (item 6), so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
+4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
 5. **No editing in the web page.** User quirks are added through the API only.
-6. **No service, Docker image or Home Assistant add-on.** It runs in a terminal and stops when you close it.
+6. **No published image and no systemd service.** Docker builds the image on your computer (section 9); without Docker the bridge runs in a terminal and stops when you close it.
 7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
 8. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
 9. **The API is plain HTTP.** Keep it on `127.0.0.1` (the default), or on a network you trust.
@@ -173,3 +173,49 @@ curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8
 | `/devices/{id}/user-quirks` | Your own quirks, and their audit log |
 
 The full list is at <http://127.0.0.1:8080/docs> while the bridge runs.
+
+## 9. Docker
+
+The repository has a `Dockerfile` and a `docker-compose.yml` that runs the bridge with MQTT and a Mosquitto broker. Both restart by themselves. The image is built on your computer; none is published yet. It was tested with Podman, which runs the same files; with Docker, use `docker compose` as below.
+
+1. Get the files and make the data folders:
+
+   ```sh
+   git clone https://github.com/david2069/modbus-bridge.git
+   cd modbus-bridge
+   mkdir -p data/bridge data/mosquitto
+   ```
+
+2. Put the API token and a broker password in `data/bridge`. The `data` folder is never committed:
+
+   ```sh
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))" > data/bridge/token
+   printf '%s\n' 'the-broker-password' > data/bridge/mqtt-password
+   chmod 600 data/bridge/*
+   ```
+
+3. Make the broker user. The broker refuses anyone without a login:
+
+   ```sh
+   docker compose run --rm mosquitto mosquitto_passwd -c -b /mosquitto/data/passwd modbus-bridge "$(cat data/bridge/mqtt-password)"
+   ```
+
+4. The bridge runs as user 10001, not as root. On Linux, let it read its folder:
+
+   ```sh
+   sudo chown -R 10001:10001 data/bridge
+   ```
+
+5. In `docker-compose.yml`, replace `192.0.2.10` with your device's address. For a FranklinWH aGate, add `--pics=/app/pics_profiles/SM-000028.json` to the `command` list. The shipped quirk sets are at `/app/quirk_sets`.
+
+6. Start it:
+
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f modbus-bridge
+   ```
+
+The API and web page are at <http://127.0.0.1:8080/ui>, on this computer only. In Home Assistant, add the MQTT integration with this computer's address, port 1883, user `modbus-bridge` and the broker password. If Home Assistant already has a broker, remove the `mosquitto` service and point `--mqtt-host` at that broker instead.
+
+The health check only asks the bridge's API whether it is up; it never reads the device, so a slow or lost device does not restart the container. Its values show as unavailable until the device answers again. `docker compose stop` marks the device unavailable in Home Assistant before the bridge stops.
+
