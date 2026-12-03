@@ -1,4 +1,5 @@
-"""Tests for the aGate volt-var voltages in volts on V10R01B04D00 and V12R02B60D00 (P2 step 23).
+"""Tests for the aGate volt-var voltages in volts on V10R01B04D00, V12R02B60D00 and
+V12R02B65D00 (P2 steps 23 and 24).
 
 Values are made up."""
 
@@ -14,8 +15,12 @@ from modbus_bridge.service import point_json
 from modbus_bridge.sunspec import DeviceIdentity
 
 SETS = Path(modbus_bridge.__file__).parent / "quirk_sets"
-FILES = [SETS / "franklinwh-v10r01b04d00.json", SETS / "franklinwh-v12r02b60d00.json"]
-QUIRKS = {"V10R01B04D00": "fwh-fw10-q-705-v", "V12R02B60D00": "fwh-fw12-q-705-v"}
+QUIRKS = {
+    "V10R01B04D00": "fwh-fw10-q-705-v",
+    "V12R02B60D00": "fwh-fw12-q-705-v",
+    "V12R02B65D00": "fwh-fw12b65-q-705-v",
+}
+FILES = [SETS / f"franklinwh-{firmware.lower()}.json" for firmware in QUIRKS]
 V_POINTS = [f"705.Crv[{c}].Pt[{p}].V" for c in range(1, 4) for p in range(1, 5)]  # 1-based
 OTHERS = {"705.Crv[1].VRef": "VNomPct", "705.Crv[1].Pt[1].Var": "DeptRef",
           "705.Crv[2].VRefAuto": "VNomPct"}  # fmt: skip
@@ -37,7 +42,7 @@ def units_after(quirks: ActiveQuirks, key: str, units: str = "VNomPct"):
 
 def test_shipped_files_are_firmware_layer_with_sources() -> None:
     sets = load_sets(FILES)
-    assert [qs.layer for qs in sets] == ["firmware", "firmware"]
+    assert [qs.layer for qs in sets] == ["firmware"] * len(QUIRKS)
     assert [q.id for qs in sets for q in qs.quirks] == list(QUIRKS.values())
     assert all(qs.source and all(item.source for item in qs.items) for qs in sets)
 
@@ -60,6 +65,9 @@ def test_v_points_read_as_volts(maker: str, firmware: str) -> None:
         agate("V10R01B04D01"),
         agate("V11R00B00D00"),
         agate("V12R02B60D01"),
+        agate("V12R02B61D00"),
+        agate("V12R02B64D00"),
+        agate("V12R02B65D01"),
         agate("V12R02B60D00", "ExampleMaker"),
     ],  # fmt: skip
 )
