@@ -3,6 +3,11 @@
 Usage:
     python -m modbus_bridge.mqtt --api-url http://127.0.0.1:8080 --token-file PATH
         --device-id unit1 --mqtt-host 192.0.2.20 [--mqtt-port 1883] [--prefix modbus_bridge]
+        [--mqtt-username NAME --mqtt-password-file PATH] [--mqtt-tls | --mqtt-ca-file PATH]
+
+On HAOS, leave out ``--mqtt-host`` and the broker, its login and TLS come from
+the Supervisor (queue step Q1). When Home Assistant starts it sends ``online``
+on ``homeassistant/status``; every entity and state is then sent again.
 
 It reads the device from the API, then follows the API's event stream: a
 snapshot publishes every entity and state, each change publishes that
@@ -29,14 +34,18 @@ import logging
 import signal
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import aiomqtt
 import httpx
 
+from .mqtt_broker import Broker, BrokerError, resolve
 from .mqtt_publisher import (
+    HA_STATUS_TOPIC,
     OFFLINE,
+    ONLINE,
     DiscoveryPublisher,
     IdentityError,
     Message,
@@ -62,23 +71,79 @@ async def _publish(client: aiomqtt.Client, messages: Any) -> int:
     return count
 
 
+@dataclass
+class Live:
+    """What Home Assistant has been sent, to send it all again when HA restarts."""
+
+    configured: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """The point each sent config was built from."""
+    latest: dict[str, dict[str, Any]] = field(default_factory=dict)
+    """The latest value of each point."""
+
+    def resend(self, publisher: DiscoveryPublisher) -> list[Message]:
+        messages = [publisher.discovery(p) for p in self.configured.values()]
+        for point in self.latest.values():
+            messages.extend(publisher.state(point))
+        if self.configured:
+            messages.append(publisher.online())
+        return messages
+
+
+class Inbox:
+    """The one reader of a client's messages.
+
+    Home Assistant's status goes to ``on_ha_online``; everything else (the
+    read-back of retained configs) is queued for ``read_retained``.
+    """
+
+    def __init__(self, client: aiomqtt.Client, on_ha_online: Callable[[], Awaitable[None]]) -> None:
+        self.client = client
+        self.on_ha_online = on_ha_online
+        self.queue: asyncio.Queue[Any] = asyncio.Queue()
+
+    async def run(self) -> None:
+        async for message in self.client.messages:
+            if str(message.topic) != HA_STATUS_TOPIC:
+                self.queue.put_nowait(message)
+                continue
+            payload = message.payload
+            text = payload.decode("utf-8", "replace") if isinstance(payload, bytes) else payload
+            if text == ONLINE:
+                _LOGGER.info("Home Assistant started; sending every entity again")
+                try:
+                    await self.on_ha_online()
+                except aiomqtt.MqttError as err:
+                    _LOGGER.warning("Could not send the entities again: %s", err)
+
+
 async def read_retained(
     client: aiomqtt.Client,
     topic_filter: str,
     quiet: float | None = None,
     limit: float | None = None,
+    inbox: Inbox | None = None,
 ) -> dict[str, str]:
-    """The retained messages under ``topic_filter``, by topic."""
+    """The retained messages under ``topic_filter``, by topic.
+
+    With an ``inbox``, messages are taken from its queue, as it is the client's
+    only reader.
+    """
     quiet = RETAINED_QUIET if quiet is None else quiet
     limit = RETAINED_LIMIT if limit is None else limit
     found: dict[str, str] = {}
+    if inbox is not None:
+        while not inbox.queue.empty():  # left over from an earlier read
+            inbox.queue.get_nowait()
+        next_message: Callable[[], Awaitable[Any]] = inbox.queue.get
+    else:
+        messages = aiter(client.messages)
+        next_message = lambda: anext(messages)  # noqa: E731
     await client.subscribe(topic_filter, qos=1)
     try:
         async with asyncio.timeout(limit):
-            messages = aiter(client.messages)
             while True:
                 try:
-                    message = await asyncio.wait_for(anext(messages), quiet)
+                    message = await asyncio.wait_for(next_message(), quiet)
                 except TimeoutError:
                     break
                 payload = message.payload
@@ -92,10 +157,13 @@ async def read_retained(
 
 
 async def remove_stale(
-    client: aiomqtt.Client, publisher: DiscoveryPublisher, points: dict[str, Any]
+    client: aiomqtt.Client,
+    publisher: DiscoveryPublisher,
+    points: dict[str, Any],
+    inbox: Inbox | None = None,
 ) -> int:
     """Delete this device's retained entities that ``points`` no longer has."""
-    retained = await read_retained(client, publisher.config_filter)
+    retained = await read_retained(client, publisher.config_filter, inbox=inbox)
     stale = publisher.stale(retained, points)
     for unique_id, messages in stale:
         await _publish(client, messages)
@@ -115,12 +183,16 @@ async def follow(
     publisher: DiscoveryPublisher,
     base: str,
     device_id: str,
+    live: Live | None = None,
+    inbox: Inbox | None = None,
 ) -> None:
     """Publish from the event stream until it ends or fails."""
+    live = Live() if live is None else live
     sent: dict[str, str] = {}
     """The discovery config last sent for each point, to send it again when it changes."""
-    configured: dict[str, dict[str, Any]] = {}
+    configured = live.configured
     """The point each sent config was built from, to build it again for new device info."""
+    latest = live.latest
     parser = SseParser()
     url = f"{base}/api/v1/devices/{device_id}/events"
     async with http.stream("GET", url) as response:
@@ -133,10 +205,13 @@ async def follow(
             if event.event == "snapshot":
                 points = data["points"]
                 sent = {key: publisher.discovery(p).payload for key, p in points.items()}
-                configured = dict(points)
+                configured.clear()
+                configured.update(points)
+                latest.clear()
+                latest.update(points)
                 count = await _publish(client, publisher.snapshot(points))
                 _LOGGER.info("Snapshot: %d points, %d messages", len(points), count)
-                await remove_stale(client, publisher, points)
+                await remove_stale(client, publisher, points, inbox)
             elif event.event == "change":
                 messages = []
                 # Without a value an enum point cannot be told from a number, so the
@@ -147,10 +222,12 @@ async def follow(
                         messages.append(config)
                         sent[data["key"]] = config.payload
                         configured[data["key"]] = data
+                latest[data["key"]] = data
                 await _publish(client, [*messages, *publisher.state(data)])
             elif event.event == "removed":
                 sent.pop(data["key"], None)
                 configured.pop(data["key"], None)
+                latest.pop(data["key"], None)
                 await _publish(client, publisher.remove(data["key"]))
                 _LOGGER.info("Removed %s from Home Assistant", data["key"])
             elif event.event == "device":
@@ -173,7 +250,12 @@ async def mark_offline(client: aiomqtt.Client, publisher: DiscoveryPublisher) ->
 
 
 async def _follow_forever(
-    client: aiomqtt.Client, http: httpx.AsyncClient, publisher: DiscoveryPublisher, args: Any
+    client: aiomqtt.Client,
+    http: httpx.AsyncClient,
+    publisher: DiscoveryPublisher,
+    args: Any,
+    live: Live | None = None,
+    inbox: Inbox | None = None,
 ) -> None:
     while True:
         try:
@@ -182,7 +264,7 @@ async def _follow_forever(
             if publisher.update_identity(detail.get("identity") or {}):
                 _LOGGER.info("Device info changed (firmware %s)",
                              (detail.get("identity") or {}).get("version"))  # fmt: skip
-            await follow(client, http, publisher, args.api_url, args.device_id)
+            await follow(client, http, publisher, args.api_url, args.device_id, live, inbox)
             _LOGGER.warning("Event stream ended")
         except httpx.HTTPError as err:
             _LOGGER.warning("Event stream lost: %s", err)
@@ -195,8 +277,11 @@ async def run(
     args: argparse.Namespace,
     connect: Callable[..., Any] = aiomqtt.Client,
     transport: httpx.AsyncBaseTransport | None = None,
+    broker: Broker | None = None,
 ) -> None:
-    """Publish until cancelled. ``connect`` and ``transport`` are for tests."""
+    """Publish until cancelled. ``connect``, ``transport`` and ``broker`` are for tests."""
+    broker = await resolve(args) if broker is None else broker
+    _LOGGER.info("MQTT broker: %s", broker.describe())
     token = args.token_file.read_text().strip()
     headers = {"Authorization": f"Bearer {token}"}
     timeout = httpx.Timeout(10.0, read=READ_TIMEOUT)
@@ -213,15 +298,23 @@ async def run(
         while True:
             try:
                 async with connect(
-                    hostname=args.mqtt_host,
-                    port=args.mqtt_port,
+                    **broker.connect_kwargs(),
                     identifier=f"{args.prefix}_{publisher.device_id}",
                     will=will,
                 ) as client:
                     _LOGGER.info("Publishing %s to MQTT under %s", args.device_id, publisher.base)
+                    live = Live()
+
+                    async def send_again(client: Any = client, live: Live = live) -> None:
+                        await _publish(client, live.resend(publisher))
+
+                    inbox = Inbox(client, send_again)
+                    listener = asyncio.ensure_future(inbox.run())
                     try:
-                        await _follow_forever(client, http, publisher, args)
+                        await client.subscribe(HA_STATUS_TOPIC, qos=1)
+                        await _follow_forever(client, http, publisher, args, live, inbox)
                     finally:
+                        listener.cancel()
                         # Also on Ctrl-C and SIGTERM: a clean disconnect sends no last will.
                         await mark_offline(client, publisher)
             except aiomqtt.MqttError as err:
@@ -250,14 +343,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--api-url", required=True)
     parser.add_argument("--token-file", type=Path, required=True)
     parser.add_argument("--device-id", required=True)
-    parser.add_argument("--mqtt-host", required=True)
-    parser.add_argument("--mqtt-port", type=int, default=1883)
+    parser.add_argument("--mqtt-host", help="the broker; leave out on HAOS to ask the Supervisor")
+    parser.add_argument("--mqtt-port", type=int, help="default 1883, or 8883 with TLS")
+    parser.add_argument("--mqtt-username")
+    parser.add_argument("--mqtt-password-file", type=Path,
+                        help="a file holding the password (first line)")  # fmt: skip
+    parser.add_argument("--mqtt-tls", action="store_true",
+                        help="use TLS, checked against the system's trusted CAs")  # fmt: skip
+    parser.add_argument("--mqtt-ca-file", type=Path,
+                        help="use TLS, checked against this CA")  # fmt: skip
     parser.add_argument("--prefix", default="modbus_bridge")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
         asyncio.run(until_stopped(run(args)))
-    except IdentityError as err:
+    except (IdentityError, BrokerError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

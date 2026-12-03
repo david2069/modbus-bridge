@@ -75,6 +75,7 @@ def args(tmp_path: Path) -> argparse.Namespace:
     return argparse.Namespace(
         api_url="http://api.invalid", token_file=tmp_path / "token", device_id="unit1",
         mqtt_host="192.0.2.20", mqtt_port=1883, prefix="modbus_bridge",
+        mqtt_username=None, mqtt_password_file=None, mqtt_tls=False, mqtt_ca_file=None,
     )  # fmt: skip
 
 

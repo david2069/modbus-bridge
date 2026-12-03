@@ -10,12 +10,28 @@ import json
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 DISCOVERY_PREFIX = "homeassistant"
 DEFAULT_PREFIX = "modbus_bridge"
 ONLINE = "online"
 OFFLINE = "offline"
+#: Home Assistant announces its own start on this topic (MQTT birth message).
+HA_STATUS_TOPIC = f"{DISCOVERY_PREFIX}/status"
+REPO_URL = "https://github.com/david2069/modbus-bridge"
+
+
+def _origin() -> dict[str, str]:
+    """Who sent the discovery config, for Home Assistant's MQTT info."""
+    try:
+        return {"name": "modbus-bridge", "sw_version": version("modbus-bridge"),
+                "support_url": REPO_URL}  # fmt: skip
+    except PackageNotFoundError:
+        return {"name": "modbus-bridge", "support_url": REPO_URL}
+
+
+ORIGIN = _origin()
 
 #: SunSpec unit spelling to Home Assistant's. Units not listed are passed on as they are.
 HA_UNITS: dict[str, str] = {
@@ -227,6 +243,7 @@ class DiscoveryPublisher:
             ],
             "availability_mode": "all",
             "device": self.device,
+            "origin": ORIGIN,
             "enabled_by_default": enabled_by_default(key),
             **sensor_classes(point),
         }
@@ -287,6 +304,9 @@ class DiscoveryPublisher:
         for point in points.values():
             yield from self.state(point)
         yield Message(self.availability_topic, ONLINE)
+
+    def online(self) -> Message:
+        return Message(self.availability_topic, ONLINE)
 
     def offline(self) -> Message:
         return Message(self.availability_topic, OFFLINE)
