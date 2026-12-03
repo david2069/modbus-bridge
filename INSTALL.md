@@ -10,21 +10,20 @@
 2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
 3. **Has a REST API** with a token: devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
 4. **Has a read-only web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; and the audit log.
-5. **Feeds Home Assistant through MQTT Discovery**, with a second program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
+5. **Feeds Home Assistant through MQTT Discovery**, inside the bridge with `--mqtt` or as a separate program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
 6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
 
 **Does not do today:**
 
 1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
 2. **One device per bridge.** For two devices, run two bridges on two ports.
-3. **No installed commands.** You start it with `python -m modbus_bridge.serve` and `python -m modbus_bridge.mqtt`.
-4. **The quirks are off unless you name them** with `--quirks`, as in section 4.
-5. **No Home Assistant add-on yet** (item 7), so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
-6. **No editing in the web page.** User quirks are added through the API only.
-7. **No service, Docker image or Home Assistant add-on.** It runs in a terminal and stops when you close it.
-8. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
-9. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
-10. **The API is plain HTTP.** Keep it on `127.0.0.1` (the default), or on a network you trust.
+3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
+4. **No Home Assistant add-on yet** (item 6), so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
+5. **No editing in the web page.** User quirks are added through the API only.
+6. **No service, Docker image or Home Assistant add-on.** It runs in a terminal and stops when you close it.
+7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
+8. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
+9. **The API is plain HTTP.** Keep it on `127.0.0.1` (the default), or on a network you trust.
 
 ## 2. What you need
 
@@ -58,7 +57,7 @@ PKG=$(~/modbus-bridge-venv/bin/python -c "import modbus_bridge, os; print(os.pat
 Start the bridge. Replace `192.0.2.10` with your device's address:
 
 ```sh
-~/modbus-bridge-venv/bin/python -m modbus_bridge.serve \
+~/modbus-bridge-venv/bin/modbus-bridge run \
   --device-host 192.0.2.10 --device-port 502 --unit 1 \
   --token-file ~/.modbus-bridge-token \
   --quirks "$PKG/quirk_sets"
@@ -75,6 +74,9 @@ Other options:
 | `--device-id` | `unit1` | The device's name in API paths |
 | `--quirk-off ID` | none | Switch off one quirk (repeatable) |
 | `--user-quirks DIR` | off | Keep your own quirks in this folder |
+| `--mqtt` | off | Also publish to Home Assistant, in the same program (section 6) |
+
+`modbus-bridge run --help` lists every option, and `modbus-bridge version` shows the installed version. The older form `python -m modbus_bridge.serve` still works.
 
 On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
 
@@ -96,14 +98,29 @@ The Quirks tab lists every quirk with its reason and source, and whether it appl
 
 ## 6. Home Assistant (MQTT)
 
-With the bridge running, start the publisher in a second terminal. Replace `192.0.2.20` with your broker's address:
+The simplest way is to add `--mqtt` and the broker to the bridge's start command from section 4. Replace `192.0.2.20` with your broker's address:
 
 ```sh
-~/modbus-bridge-venv/bin/python -m modbus_bridge.mqtt \
+~/modbus-bridge-venv/bin/modbus-bridge run \
+  --device-host 192.0.2.10 --device-port 502 --unit 1 \
+  --token-file ~/.modbus-bridge-token \
+  --quirks "$PKG/quirk_sets" \
+  --mqtt --mqtt-host 192.0.2.20 --mqtt-port 1883 \
+  --mqtt-username modbus-bridge --mqtt-password-file ~/.modbus-bridge-mqtt-password
+```
+
+The publisher then starts once the API is up, and on Ctrl-C it marks the device unavailable before the bridge stops. If the publisher stops with an error, the whole bridge stops, so you are never left with a bridge that quietly no longer feeds Home Assistant. The broker options without `--mqtt` are refused.
+
+Or run the publisher as a separate program, for example on another computer, while the bridge runs:
+
+```sh
+~/modbus-bridge-venv/bin/modbus-bridge mqtt \
   --api-url http://127.0.0.1:8080 --token-file ~/.modbus-bridge-token \
   --device-id unit1 --mqtt-host 192.0.2.20 --mqtt-port 1883 \
   --mqtt-username modbus-bridge --mqtt-password-file ~/.modbus-bridge-mqtt-password
 ```
+
+Use one or the other, not both, for the same device.
 
 The broker password is read from a file, so it does not show in the process list. Put it on the first line and keep it private:
 
@@ -119,6 +136,7 @@ For the Mosquitto add-on, make the user under **Settings → People → Users** 
 | `--mqtt-username`, `--mqtt-password-file` | Log in to the broker; give both or neither |
 | `--mqtt-tls` | Use TLS, checked against your computer's trusted certificates; the port becomes 8883 unless you give `--mqtt-port` |
 | `--mqtt-ca-file PATH` | Use TLS, checked against this certificate authority (for a broker with its own certificate) |
+| `--mqtt-prefix` (with `run --mqtt`), `--prefix` (with `mqtt`) | The MQTT topic prefix; default `modbus_bridge` |
 
 The broker's certificate and name are always checked; there is no way to turn the check off. Left out `--mqtt-host`, the publisher asks the Home Assistant Supervisor for the broker; that only works inside a HAOS add-on, which does not exist yet.
 

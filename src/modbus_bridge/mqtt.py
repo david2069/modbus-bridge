@@ -1,6 +1,6 @@
 """Run the MQTT Discovery publisher: a client of the REST API (design D7, D8, D9).
 
-Usage:
+Usage (also ``modbus-bridge mqtt``):
     python -m modbus_bridge.mqtt --api-url http://127.0.0.1:8080 --token-file PATH
         --device-id unit1 --mqtt-host 192.0.2.20 [--mqtt-port 1883] [--prefix modbus_bridge]
         [--mqtt-username NAME --mqtt-password-file PATH] [--mqtt-tls | --mqtt-ca-file PATH]
@@ -171,6 +171,14 @@ async def remove_stale(
     return len(stale)
 
 
+def read_token(path: Path) -> str:
+    """The first token in a token file; the API accepts any of its lines."""
+    for line in path.read_text().splitlines():
+        if line.strip():
+            return line.strip()
+    raise OSError(f"The token file {path} is empty")
+
+
 async def fetch_detail(http: httpx.AsyncClient, base: str, device_id: str) -> dict[str, Any]:
     response = await http.get(f"{base}/api/v1/devices/{device_id}")
     response.raise_for_status()
@@ -282,7 +290,7 @@ async def run(
     """Publish until cancelled. ``connect``, ``transport`` and ``broker`` are for tests."""
     broker = await resolve(args) if broker is None else broker
     _LOGGER.info("MQTT broker: %s", broker.describe())
-    token = args.token_file.read_text().strip()
+    token = read_token(args.token_file)
     headers = {"Authorization": f"Bearer {token}"}
     timeout = httpx.Timeout(10.0, read=READ_TIMEOUT)
     async with httpx.AsyncClient(headers=headers, timeout=timeout, transport=transport) as http:
@@ -338,11 +346,13 @@ async def until_stopped(work: Awaitable[None]) -> None:
         loop.remove_signal_handler(signal.SIGTERM)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--api-url", required=True)
-    parser.add_argument("--token-file", type=Path, required=True)
-    parser.add_argument("--device-id", required=True)
+BROKER_OPTIONS = (
+    "mqtt_host", "mqtt_port", "mqtt_username", "mqtt_password_file", "mqtt_tls", "mqtt_ca_file",
+)  # fmt: skip
+
+
+def add_broker_options(parser: argparse.ArgumentParser) -> None:
+    """The broker options, shared by this publisher and ``modbus-bridge run --mqtt``."""
     parser.add_argument("--mqtt-host", help="the broker; leave out on HAOS to ask the Supervisor")
     parser.add_argument("--mqtt-port", type=int, help="default 1883, or 8883 with TLS")
     parser.add_argument("--mqtt-username")
@@ -352,6 +362,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="use TLS, checked against the system's trusted CAs")  # fmt: skip
     parser.add_argument("--mqtt-ca-file", type=Path,
                         help="use TLS, checked against this CA")  # fmt: skip
+
+
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    parser = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
+    parser.add_argument("--api-url", required=True)
+    parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument("--device-id", required=True)
+    add_broker_options(parser)
     parser.add_argument("--prefix", default="modbus_bridge")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
