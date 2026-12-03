@@ -16,7 +16,7 @@
 **Does not do today:**
 
 1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
-2. **One device per bridge.** For two devices, run two bridges on two ports.
+2. **Devices are set at start.** Several devices are listed in a file (section 4); to add or change one, edit the file and restart the bridge. If any device cannot be reached at start, the bridge says which and stops.
 3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
 4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
 5. **No editing in the web page.** User quirks are added through the API only.
@@ -76,6 +76,18 @@ Other options:
 | `--user-quirks DIR` | off | Keep your own quirks in this folder |
 | `--mqtt` | off | Also publish to Home Assistant, in the same program (section 6) |
 
+**Several devices.** List them in a JSON file and give `--devices FILE` in place of `--device-host`, `--device-port`, `--unit`, `--device-id` and `--pics`:
+
+```json
+{"devices": [
+  {"id": "agate", "host": "192.0.2.10", "port": 502, "unit": 1,
+   "pics": "/path/to/SM-000028.json"},
+  {"id": "inverter", "host": "192.0.2.11"}
+]}
+```
+
+Each device needs an `id` (letters, digits, `_` and `-`) and a `host`; `port` is 502 and `unit` 1 unless given; `pics` and `quirk_off` (a list of quirk ids) are optional, and a relative `pics` path is read from the file's folder. `--quirks`, `--quirk-off`, `--interval` and `--timeout` apply to every device. Each device gets its own quirks for its own firmware, its own API paths and, with `--mqtt`, its own Home Assistant device. Devices at the same address (several units behind one gateway) share one Modbus connection, one request at a time. The bridge refuses to start if two devices report the same serial, as Home Assistant would merge them into one.
+
 `modbus-bridge run --help` lists every option, and `modbus-bridge version` shows the installed version. The older form `python -m modbus_bridge.serve` still works.
 
 On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
@@ -120,7 +132,7 @@ Or run the publisher as a separate program, for example on another computer, whi
   --mqtt-username modbus-bridge --mqtt-password-file ~/.modbus-bridge-mqtt-password
 ```
 
-Use one or the other, not both, for the same device.
+Use one or the other, not both, for the same device. The separate publisher takes `--device-id` more than once for several devices.
 
 The broker password is read from a file, so it does not show in the process list. Put it on the first line and keep it private:
 

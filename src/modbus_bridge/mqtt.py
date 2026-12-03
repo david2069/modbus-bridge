@@ -47,7 +47,6 @@ from .mqtt_publisher import (
     OFFLINE,
     ONLINE,
     DiscoveryPublisher,
-    IdentityError,
     Message,
     SseParser,
 )
@@ -331,6 +330,39 @@ async def run(
                 await asyncio.sleep(RETRY_SECONDS)
 
 
+class PublisherError(RuntimeError):
+    """One device's publisher stopped; ``__cause__`` says why."""
+
+
+async def run_devices(
+    args: argparse.Namespace,
+    connect: Callable[..., Any] = aiomqtt.Client,
+    transport: httpx.AsyncBaseTransport | None = None,
+    broker: Broker | None = None,
+) -> None:
+    """One publisher per id in ``args.device_id``, each with its own broker connection.
+
+    Each needs its own connection, as the broker's last will (``offline``)
+    belongs to one connection. If one stops with an error, the others are
+    stopped too (each marking its device offline), and the error is raised.
+    """
+    broker = await resolve(args) if broker is None else broker
+
+    async def one(device_id: str) -> None:
+        try:
+            await run(argparse.Namespace(**{**vars(args), "device_id": device_id}),
+                      connect, transport, broker)  # fmt: skip
+        except Exception as err:
+            raise PublisherError(f"device {device_id}: {err}") from err
+
+    try:
+        async with asyncio.TaskGroup() as group:
+            for device_id in args.device_id:
+                group.create_task(one(device_id), name=f"mqtt {device_id}")
+    except ExceptionGroup as errors:
+        raise errors.exceptions[0] from None
+
+
 async def until_stopped(work: Awaitable[None]) -> None:
     """Run ``work``; SIGTERM stops it in the same orderly way as Ctrl-C."""
     task = asyncio.ensure_future(work)
@@ -368,14 +400,15 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     parser.add_argument("--api-url", required=True)
     parser.add_argument("--token-file", type=Path, required=True)
-    parser.add_argument("--device-id", required=True)
+    parser.add_argument("--device-id", required=True, action="append",
+                        help="the device to publish (repeat for several)")  # fmt: skip
     add_broker_options(parser)
     parser.add_argument("--prefix", default="modbus_bridge")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
-        asyncio.run(until_stopped(run(args)))
-    except (IdentityError, BrokerError, OSError) as err:
+        asyncio.run(until_stopped(run_devices(args)))
+    except (PublisherError, BrokerError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

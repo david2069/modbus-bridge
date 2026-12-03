@@ -191,6 +191,7 @@ class DeviceService:
         quirk_sets: Sequence[QuirkSet] = (),
         quirks_off: Sequence[str] = (),
         user_store: UserQuirkStore | None = None,
+        poll_lock: asyncio.Lock | None = None,
     ) -> None:
         self.device_id = device_id
         self._unit = unit
@@ -203,8 +204,10 @@ class DeviceService:
         self.quirks: ActiveQuirks | None = None
         self.user_store = user_store
         self.user = UserQuirks()
-        self._poll_lock = asyncio.Lock()
-        """Taken by each poll and test read, so two never use the connection at once."""
+        self._poll_lock = asyncio.Lock() if poll_lock is None else poll_lock
+        """Taken by each poll and test read, so two never use the connection at once.
+
+        Devices that share a connection (several units at one address) share it too."""
         self._edit_lock = asyncio.Lock()
         self.device: SunSpecDevice | None = None
         self.poller: Poller | None = None
@@ -279,8 +282,12 @@ class DeviceService:
         return self.poller.implemented
 
     async def setup(self) -> None:
-        """Discover the device and its implemented points, then poll once."""
-        self.device = await discover(self._unit)
+        """Discover the device and its implemented points, then poll once.
+
+        Discovery holds the poll lock, so it never overlaps a poll of another
+        device that shares the connection."""
+        async with self._poll_lock:
+            self.device = await discover(self._unit)
         if not self.device.identity.serial:
             _LOGGER.warning(
                 "Device %s has no Model 1 serial: after a reconnect, another device of the "
@@ -290,7 +297,8 @@ class DeviceService:
             self.user = self.user_store.load()
             self.user_store.audit.load()
         self.quirks = self._build(self.user)
-        implemented = await self._implemented(self.device)
+        async with self._poll_lock:
+            implemented = await self._implemented(self.device)
         self.poller = Poller(self._unit, self.device.chain, implemented, self.quirks)
         self._unsubscribe_lost = self._unit.on_connection_lost(self._connection_lost)
         await self.poll_once()

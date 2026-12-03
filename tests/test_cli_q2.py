@@ -111,12 +111,12 @@ def test_publisher_gets_the_bridge_options(tmp_path) -> None:
     import argparse
 
     ns = argparse.Namespace(listen_host="0.0.0.0", listen_port=8120, token_file=Path("t"),
-                            device_id=None, unit=3, mqtt_prefix="p", mqtt_host="192.0.2.20",
+                            mqtt_prefix="p", mqtt_host="192.0.2.20",
                             mqtt_port=None, mqtt_username=None, mqtt_password_file=None,
                             mqtt_tls=False, mqtt_ca_file=None)  # fmt: skip
-    options = serve.publisher_args(ns)
+    options = serve.publisher_args(ns, ["unit3"])
     assert (options.api_url, options.device_id, options.prefix, options.mqtt_host) == (
-        "http://127.0.0.1:8120", "unit3", "p", "192.0.2.20")  # fmt: skip
+        "http://127.0.0.1:8120", ["unit3"], "p", "192.0.2.20")  # fmt: skip
 
 
 # (4) and (5) the publisher in the server
