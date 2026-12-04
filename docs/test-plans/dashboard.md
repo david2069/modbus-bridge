@@ -79,11 +79,15 @@ Run on 2026-12-05 on macOS, Python 3.12.15; emulator 0.3.3 on 5131; bridge on 81
 | T1 | Pass | `681 passed` (3 new in `tests/test_dashboard.py`: all 31 card keys are SunSpec points or FranklinWH labels; "—" for no value; the dashboard opens first) |
 | T2 | Pass | `All checks passed!`, 127 files already formatted |
 | T3 | Pass | Dashboard first; cards: Power Flow Summary, AC Power, Battery State of Charge, Solar AC Inputs, Battery, Lifetime Energy, Live Points. Top bar "GRID · SOLAR · LOAD · DISCHARGING", "Connected"; device bar with maker, model, serial, IP, unit, FW, Grid "On Grid", Inverter "Running". No script errors. |
-| T4 | Pass | All 39 shown values match `/points` (for example 241.8 V, 49.99 Hz, 33 %, 94.1 %, 13.6 kWh, 6.34 MWh discharged; "Discharging" with the battery at +720 W). Home and battery differed from a later API read only by one poll. Grid Export and Grid Import show "—", as Modbus Bridge's do: neither bridge reads a grid energy counter. |
+| T4 | Pass | All 39 shown values match `/points` (for example 241.8 V, 49.99 Hz, 33 %, 94.1 %, 13.6 kWh, 6.34 MWh discharged; "Discharging" with the battery at +720 W). Home and battery differed from a later API read only by one poll. |
 | T5 | Pass | Emulator stopped: "Failing" in the top bar, the reason in the device bar, every value "—", no 0 anywhere. |
 | T6 | Pass | 1280 px light and dark, 390 px: no sideways scroll; cards in one column on the phone. |
 | T7 | Pass | Explorer, Quirks, Audit log and Settings open as before. |
 | T8 | Pass | The change has no IP, serial or email; the guide's screenshot shows the emulator (127.0.0.1, its MOCK serial). |
 | T9 | Pass | Ports 5131, 8128 and 9333 free; no traceback. The owner's 5120 and 8080 untouched. |
+
+**Corrected after the push (2026-12-05):** Grid Export and Grid Import showed "—", on the wrong belief that no bridge reads a grid energy counter. Modbus Bridge reads `701.TotWhInj` and `701.TotWhAbs` (`docs/energy-totals-sensors-design.md:37-38`), and this bridge reads them too. They now show those values. Checked against `/points`: 4.93 MWh exported and 1.51 MWh imported from the emulator. The grid power sign, > 0 importing, is Modbus Bridge's documented convention (`docs/user/ui/dashboard.md:92`).
+
+**Also corrected (2026-12-05):** the device bar showed FW where Modbus Bridge shows SoC (its #258: firmware moved to Info). It now shows SoC (`713.SoC`), and firmware stays in the Explorer. The guide's screenshot was taken again: SoC 34 % in the device bar, Grid Export 4.61 MWh, Grid Import 1.46 MWh. Test ports 5131 and 8128 stopped afterwards.
 
 **Not done:** the guide's older Explorer and Quirks screenshots still show the old page header; their content is unchanged.

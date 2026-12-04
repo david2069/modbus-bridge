@@ -11,10 +11,11 @@ PAGE = (PKG / "ui" / "index.html").read_text()
 def dashboard_keys() -> set[str]:
     start = PAGE.index("const DASH = [")
     block = PAGE[start : PAGE.index("];", start)]
-    keys = set(re.findall(r'(?:key|ring): "([^"]+)"', block))
-    keys |= set(
-        re.findall(r'"(label\.[a-z_0-9]+)"', PAGE[start : PAGE.index("function renderDevices")])
-    )
+    # "reserve" is reserveKey(): one of the reserve labels, found below.
+    keys = set(re.findall(r'(?:key|ring): "([^"]+)"', block)) - {"reserve"}
+    code = PAGE[start : PAGE.index("function table(headers")]
+    keys |= set(re.findall(r'"(label\.[a-z_0-9]+)"', code))
+    keys |= set(re.findall(r'"(\d{1,3}\.[A-Za-z][A-Za-z0-9_]*)"', code))
     return keys
 
 
@@ -53,3 +54,12 @@ def test_missing_values_are_a_dash_never_zero() -> None:
 def test_dashboard_opens_first() -> None:
     assert 'tab = "dashboard"' in PAGE
     assert 'data-tab="dashboard" aria-selected="true"' in PAGE
+
+
+def test_dashboard_reads_what_modbus_bridge_reads() -> None:
+    # Modbus Bridge's code (83fbeed): battery power 714.DCW, grid mode 701.DERMode,
+    # the top bar's grid down from 701.ConnSt, the reserve of the mode in force.
+    keys = dashboard_keys()
+    assert {"714.DCW", "701.DERMode", "701.ConnSt", "701.TotWhInj", "701.TotWhAbs"} <= keys
+    assert {"label.battery_reserve_tou", "label.battery_reserve_self"} <= keys
+    assert "label.battery_power_fine" not in keys

@@ -15,6 +15,7 @@
     --panel-2: #f8fafc; --live: #059669; --warn: #b45309; --bad: #dc2626; --accent: #0891b2;
     --accent-soft: rgba(6,182,212,0.12); --missing: #9a3412;
     --solar: #d97706; --draw: #ea580c; --export: #059669; --ring: #06b6d4;
+    --ok: #059669; --cyan: #0891b2; --faint: #94a3b8; --stale-note: #dc2626;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -22,6 +23,7 @@
       --panel-2: #334155; --live: #10b981; --warn: #f59e0b; --bad: #ef4444; --accent: #06b6d4;
       --accent-soft: rgba(6,182,212,0.15); --missing: #fdba74;
       --solar: #f59e0b; --draw: #f97316; --export: #10b981; --ring: #22d3ee;
+      --ok: #10b981; --cyan: #22d3ee; --faint: #475569; --stale-note: #f87171;
     }
   }
   * { box-sizing: border-box; }
@@ -47,16 +49,20 @@
   header.topbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; min-height: 52px;
                   padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
                   position: sticky; top: 0; z-index: 5; }
-  .dots { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; font-weight: 600;
-          letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-  .dot::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-                margin-left: 6px; background: var(--muted); opacity: .5; vertical-align: 1px; }
-  .dot.on::after { background: var(--live); opacity: 1; } .dot.draw { color: var(--draw); }
-  .dot.draw::after { background: var(--draw); opacity: 1; } .dot.export { color: var(--export); }
-  .dot.export::after { background: var(--export); opacity: 1; }
-  .dot.bad { color: var(--bad); } .dot.bad::after { background: var(--bad); opacity: 1; }
-  .topbar .conn { font-size: 13px; font-weight: 600; } .topbar .conn.live { color: var(--live); }
-  .topbar .conn.not-live { color: var(--warn); }
+  .dots { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; font-weight: 600;
+          font-variant-numeric: tabular-nums; }
+  .dots .tb { display: inline-flex; align-items: center; gap: 4px; }
+  .dots svg { width: 16px; height: 16px; flex: none; }
+  .dots .kw { white-space: nowrap; } .dots .kw.wide { min-width: 4.4em; text-align: right; }
+  .dots .kw.pct { min-width: 2.6em; text-align: right; }
+  .dots.is-stale { opacity: .5; filter: grayscale(1); }
+  .topbar .conn { font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; }
+  .topbar .conn.live { color: var(--live); } .topbar .conn.not-live { color: var(--bad); }
+  .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  #sources { font-size: 12px; padding: 4px 8px; } #sources[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .source-tag { font: 9px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); opacity: .7; margin-left: 5px;
+                text-transform: none; letter-spacing: 0; }
+  .devbar.is-stale .v, .devbar.is-stale .pill { opacity: .5; filter: grayscale(1); }
   header .fetched { color: var(--muted); font-size: 13px; }
   .topbar .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
   main { padding: 16px 20px; max-width: 1500px; }
@@ -105,18 +111,24 @@
          font-variant-numeric: tabular-nums; text-align: right; }
   .val .u { font-weight: 400; color: var(--muted); margin-left: 3px; font-size: 12px; }
   .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 36px; }
-  .c-solar { color: var(--solar); } .c-draw { color: var(--draw); } .c-export { color: var(--export); }
-  .c-bad { color: var(--bad); }
-  .row .l.c-solar { color: var(--solar); } .row .l.c-export { color: var(--export); }
+  .c-solar { color: var(--solar); } .c-draw { color: var(--draw); } .c-export, .c-ok { color: var(--ok); }
+  .c-bad { color: var(--bad); } .c-warn { color: var(--warn); } .c-cyan { color: var(--cyan); }
+  .c-muted { color: var(--muted); } .c-faint { color: var(--faint); } .c-fg { color: var(--fg); }
+  .row .l.c-solar { color: var(--solar); } .row .l.c-ok { color: var(--ok); } .row .l.c-cyan { color: var(--cyan); }
   .row .l.c-bad { color: var(--bad); }
+  .card-label .sub-title { text-transform: none; letter-spacing: 0; font-weight: 400; opacity: .75; }
+  .dash .card.is-stale > :not(.stale-note) { opacity: .5; filter: grayscale(1); }
+  .stale-note { font-size: 11px; font-weight: 600; color: var(--stale-note); margin-bottom: 8px; }
   .soc { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 24px; align-items: center; }
   .soc svg { width: 110px; height: 110px; }
-  .soc .ring-bg { stroke: var(--panel-2); } .soc .ring { stroke: var(--ring); }
+  .soc .ring-bg { stroke: var(--panel-2); }
+  .soc .ring.s-ok { stroke: var(--ok); } .soc .ring.s-warn { stroke: var(--warn); } .soc .ring.s-bad { stroke: var(--bad); }
   .soc text { fill: var(--fg); font: 700 26px ui-monospace, SFMono-Regular, Menlo, monospace; }
   .soc text.pct { font: 12px system-ui, sans-serif; fill: var(--muted); }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   .tile .card-label { margin-bottom: 4px; font-size: 11px; }
+  .tile .source-tag { display: block; margin-left: 0; overflow-wrap: anywhere; }
   .tile .val { text-align: left; }
   .dash .none { color: var(--muted); }
   .stale .dash { opacity: 0.55; }
@@ -202,6 +214,7 @@
   <div class="dots" id="dots"></div>
   <span class="conn" id="conn"></span>
   <div class="right">
+    <button id="sources" type="button" aria-pressed="false" title="Show each value's source point">SunSpec</button>
     <select id="device-select" class="hidden" aria-label="Device"></select>
     <span class="fetched" id="fetched"></span>
     <button id="forget" class="hidden" type="button">Forget token</button>
@@ -325,61 +338,79 @@ function show(value, point) {
   return String(value);
 }
 
-/* ---- Dashboard, copied from franklinwh-modbus-bridge templates/tabs/dashboard.html ----
+/* ---- Dashboard, built from franklinwh-modbus-bridge's code (83fbeed) ----
+   templates/tabs/dashboard.html, templates/partials/topbar.html, static/js/app.js
+   (fmt, powerColour, socColour, the store's getters), static/js/live_points_panel.js
+   and modbus/reserves.py; values as franklinwh-modbus controller.py derives them.
    Each card is data: its rows name point keys. A row whose point the device does not
    have is left out; a card with no rows is left out; a point with no value shows "—"
-   (rule 8). Hover shows the source key, as Modbus Bridge's "show sources". */
+   (rule 8). While the device is unreachable the cards keep the last good reading,
+   greyed, with when it was read, as Modbus Bridge does (its #497). */
 
-/** No source: Modbus Bridge shows these as "--" too (it reads no grid energy counter). */
-const NO_SOURCE = "no source: neither this bridge nor Modbus Bridge reads it";
 const DASH = [
   { id: "flow", title: "Power Flow Summary", type: "flow", rows: [
     { label: "Solar", key: "label.solar_total_power", kind: "solar" },
     { label: "Home", key: "label.home_load_power", kind: "home" },
-    { label: "Battery", key: "label.battery_power_fine", kind: "battery" },
-    // The family's grid power is SunSpec 701.W, > 0 importing (franklinwh-modbus controller.py).
+    // Modbus Bridge: battery_power_w is 714.DCW, > 0 discharging.
+    { label: "Battery", key: "714.DCW", kind: "battery" },
+    // Modbus Bridge: grid_power_w is 701.W, > 0 importing (docs/user/ui/dashboard.md).
     { label: "Grid", key: "701.W", kind: "grid" } ] },
-  { id: "ac", title: "AC Power", type: "pairs", rows: [
+  { id: "ac", title: "AC Power", type: "pairs", acType: true, rows: [
     { label: "Voltage", key: "701.LNV" }, { label: "Current", key: "701.A" },
     { label: "Frequency", key: "701.Hz" }, { label: "Power Factor", key: "701.PF" },
     { label: "Apparent", key: "701.VA" }, { label: "Reactive", key: "701.Var" } ] },
   { id: "soc", title: "Battery State of Charge", type: "soc", ring: "713.SoC", rows: [
-    { label: "Active reserve", key: "label.battery_reserve_active" },
+    { label: "Active reserve", key: "reserve" },
     { label: "SoH", key: "713.SoH" },
     { label: "Mode", key: "label.battery_operating_mode" } ] },
   { id: "solar", title: "Solar AC Inputs", type: "list", rows: [
-    { label: "Total Solar", key: "label.solar_total_power", strong: true, colour: "solar" },
+    { label: "Total Solar", key: "label.solar_total_power", strong: true, kind: "solar" },
     { label: "Local", key: "label.solar_local_power", sub: true },
     { label: "Remote 1", key: "label.solar_remote_power_1", sub: true },
     { label: "Remote 2", key: "label.solar_remote_power_2", sub: true } ] },
   { id: "battery", title: "Battery", type: "pairs", rows: [
-    { label: "DC Power", key: "714.DCW" }, { label: "Status", key: "713.Sta" },
+    { label: "DC Power", key: "714.DCW" }, { label: "Status", key: "713.Sta", kind: "health" },
     { label: "SoC", key: "713.SoC" }, { label: "SoH", key: "713.SoH" },
     { label: "Available", key: "713.WHAvail" }, { label: "Rated", key: "713.WHRtg" },
     { label: "Max Charge", key: "702.WChaRteMaxRtg" }, { label: "Max Discharge", key: "702.WDisChaRteMaxRtg" },
     { label: "Ambient", key: "701.TmpAmb" }, { label: "Cabinet", key: "701.TmpCab" } ] },
-  { id: "lifetime", title: "Lifetime Energy", type: "list", rows: [
-    { label: "Solar PV Total", key: "label.solar_energy_total", colour: "solar", tint: true },
-    { label: "Discharged", key: "714.DCWhInj", colour: "export", tint: true },
-    { label: "Charged", key: "714.DCWhAbs", colour: "export", tint: true },
-    { label: "Grid Export", key: null, colour: "export", tint: true },
-    { label: "Grid Import", key: null, colour: "bad", tint: true } ] },
+  { id: "lifetime", title: "Lifetime Energy", type: "list", mwh: true, rows: [
+    { label: "Solar PV Total", key: "label.solar_energy_total", tint: "solar" },
+    { label: "Discharged", key: "714.DCWhInj", tint: "ok" },
+    { label: "Charged", key: "714.DCWhAbs", tint: "cyan" },
+    { label: "Grid Export", key: "701.TotWhInj", tint: "ok" },
+    { label: "Grid Import", key: "701.TotWhAbs", tint: "bad" } ] },
   { id: "live", title: "Live Points", type: "tiles", wide: true, rows: [
-    { label: "State of Charge", key: "713.SoC", colour: "accent" },
-    { label: "Battery State", key: "label.battery_inverter_state", kind: "battery-state" },
-    { label: "Battery Power", key: "label.battery_power_fine", kind: "battery" },
-    { label: "Total Solar", key: "label.solar_total_power", kind: "solar" },
+    { label: "State of Charge", key: "713.SoC", tile: "soc" },
+    { label: "Battery State", key: "label.battery_inverter_state", tile: "battery_state" },
+    { label: "Battery Power", key: "714.DCW", tile: "battery_power" },
+    { label: "Total Solar", key: "label.solar_total_power", tile: "solar" },
     { label: "Home Load", key: "label.home_load_power" },
-    { label: "Grid Power", key: "701.W", kind: "grid" },
-    { label: "Grid Status", key: "label.grid_connection_status", kind: "grid-state" },
-    { label: "Inverter State", key: "701.InvSt", kind: "inverter" } ] },
+    { label: "Grid Power", key: "701.W", tile: "grid_power" },
+    { label: "Grid Status", key: "701.DERMode", tile: "grid_mode" },
+    { label: "Inverter State", key: "701.InvSt", tile: "inverter" } ] },
 ];
 
-const pointOf = (key) => (key && points && points.points ? points.points[key] : undefined);
+let showSources = false;
+try { showSources = localStorage.getItem("modbus-bridge-show-sources") === "1"; } catch (e) { /* default off */ }
+const lastGood = {};   // device id -> { points, ts }: the last reading while the device was live
+let shown = null;      // the points the dashboard draws: live, or the last good reading
+let offline = false;   // the device is not live: cards are greyed, words say so
+
+const pointOf = (key) => {
+  if (key === "reserve") key = reserveKey();
+  const src = shown || points;
+  return key && src && src.points ? src.points[key] : undefined;
+};
 /** A number, or null when the point has no value. */
 function numOf(key) {
   const p = pointOf(key);
   return p && !noValue(p) && typeof p.value === "number" ? p.value : null;
+}
+function rawOf(key) {
+  const p = pointOf(key);
+  if (!p || noValue(p)) return null;
+  return p.value && typeof p.value === "object" ? p.value.value : p.value;
 }
 /** "self_consumption" → "Self Consumption"; enums by name. */
 function words(v) {
@@ -387,72 +418,138 @@ function words(v) {
   if (/^[A-Z]{2,3}$/.test(String(v))) return String(v);  // OK, TOU: as Modbus Bridge shows them
   return String(v).replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
+const realKey = (key) => (key === "reserve" ? reserveKey() : key);
 function sourceText(key) {
-  if (!key) return NO_SOURCE;
+  key = realKey(key);
   const p = pointOf(key);
   if (!p) return `${key}: not on this device`;
   return `${key}${p.label ? " (" + p.label + ")" : ""}` + (noValue(p) ? ": no value from the device" : "");
 }
-/** Value and unit, formatted as Modbus Bridge does (W, kWh/MWh, %, °C). */
-function valueParts(key) {
+const tag = (key) => (showSources ? el("span", { class: "source-tag" }, realKey(key)) : null);
+
+/** reserves.py: the active mode's own register; 16001 where the mode has none. */
+function reserveKey() {
+  const src = shown || points;
+  const mode = src && src.points && src.points["label.battery_operating_mode"];
+  const m = mode && !noValue(mode) ? String(mode.value) : "";
+  if (m === "time_of_use") return "label.battery_reserve_tou";
+  if (m === "self_consumption") return "label.battery_reserve_self";
+  return "label.battery_reserve_active";
+}
+/** controller.py: the AC type from the voltage band (not 701.ACType, unverified on the aGate). */
+function acType() {
+  const v = numOf("701.LNV");
+  if (v === null) return "--";
+  if (v >= 200 && v <= 260) return "Single-Phase (230V Nominal)";
+  if (v >= 100 && v < 200) return "Single-Phase (120V Nominal)";
+  if (v >= 380 && v <= 420) return "Three-Phase (400V Line-Line)";
+  return "Unknown";
+}
+/** controller.py: 701.DERMode bits. No bit set is "—", not Modbus Bridge's "Grid Following (default)" (rule 8). */
+function gridMode() {
+  const bits = rawOf("701.DERMode");
+  if (bits === null) return null;
+  if (bits & 4) return "PV Clipped";
+  if (bits & 2) return "Grid Forming";
+  if (bits & 1) return "Grid Following";
+  return null;
+}
+/** Text of a value as Modbus Bridge shows it; null when there is none. */
+function valueParts(key, opts = {}) {
+  key = realKey(key);
+  if (key === "701.DERMode") { const g = gridMode(); return g ? [g, ""] : null; }
   const p = pointOf(key);
   if (!p || noValue(p)) return null;
   const v = p.value, u = (p.units || "").trim();
-  if (typeof v !== "number") return [words(v), ""];
+  if (typeof v !== "number") {
+    const t = words(v);
+    return [key === "label.battery_inverter_state" && t === "Idle" ? "Standby" : t, ""];
+  }
   if (/^wh$/i.test(u)) {
-    if (Math.abs(v) >= 1e6) return [(v / 1e6).toFixed(2), "MWh"];
-    return [(v / 1e3).toFixed(Math.abs(v) >= 1e4 ? 1 : 2), "kWh"];
+    if (opts.mwh || Math.abs(v) >= 1e6) return [(v / 1e6).toFixed(2), "MWh"];   // fmt in dashboard.html
+    if (Math.abs(v) >= 1e3) return [(v / 1e3).toFixed(1), "kWh"];
+    return [String(v), "Wh"];
   }
   if (/^pct$|^%$/i.test(u)) return [String(Math.round(v * 10) / 10), "%"];
-  if (u === "C") return [v.toFixed(1), "°C"];
-  if (u === "W" || u === "VA" || u === "Var") return [String(Math.round(v)), u === "Var" ? "VAR" : u];
+  if (u === "C") return [String(v), "°C"];
+  if (u === "W" || u === "VA" || u === "Var") {
+    if (opts.tile && u === "W" && Math.abs(v) >= 10000) return [(v / 1000).toFixed(1), "kW"];   // live_points_panel.js
+    return [String(Math.round(v)), u === "Var" ? "VAR" : u];
+  }
   return [String(v), u];
 }
-function valueEl(key, colour) {
-  const parts = valueParts(key);
+function valueEl(key, colour, opts) {
+  const parts = valueParts(key, opts);
   const span = el("span", { class: "val" + (colour ? " c-" + colour : ""), title: sourceText(key) });
   if (!parts) { span.classList.add("none"); span.textContent = "—"; return span; }
   span.append(parts[0]);
   if (parts[1]) span.append(el("span", { class: "u" }, parts[1]));
   return span;
 }
-/** Colour and word for a power, as Modbus Bridge's Power Flow Summary. */
-function flowOf(kind, w) {
-  if (w === null) return [null, "—"];
-  if (kind === "solar") return [w > 0 ? "solar" : null, w > 0 ? "Generating" : "Idle"];
-  if (kind === "home") return [null, "Consuming"];
-  if (kind === "battery") return w > 0 ? ["draw", "Discharging"] : w < 0 ? ["export", "Charging"] : [null, "Standby"];
-  if (kind === "grid") return w > 0 ? ["draw", "Importing"] : w < 0 ? ["export", "Exporting"] : [null, "Neutral"];
-  return [null, ""];
-}
-function stateColour(kind, key) {
-  const p = pointOf(key);
-  if (!p || noValue(p)) return null;
-  const t = words(p.value).toLowerCase();
-  if (kind === "battery-state") return t.includes("discharg") ? "draw" : t.includes("charg") ? "export" : null;
-  if (kind === "grid-state") return t.includes("on grid") || t === "connected" ? "export" : "draw";
-  if (kind === "inverter") return /fault|error|shutting|off/.test(t) ? "bad" : t === "running" ? "export" : null;
+/** app.js powerColour. */
+function powerColour(w, type) {
+  if (w === null) return "muted";
+  if (type === "battery" || type === "grid") return w > 0 ? "draw" : w < 0 ? "ok" : "muted";
+  if (type === "solar") return w > 0 ? "ok" : "muted";
   return null;
 }
-const present = (row) => row.key === null || pointOf(row.key) !== undefined;
+/** app.js socColour: red at or below 5 %, amber at or below the active reserve, else green. */
+function socColour(soc, reserve) {
+  if (soc === null) return "muted";
+  if (soc <= 5) return "bad";
+  if (reserve !== null && soc <= reserve) return "warn";
+  return "ok";
+}
+/** dashboard.html: the Power Flow word for each row. */
+function flowWord(kind, w) {
+  if (offline) return kind === "battery" || kind === "grid" ? "Unknown (offline)" : "—";
+  if (w === null) return "—";
+  if (kind === "solar") return w > 0 ? "Generating" : "Idle";
+  if (kind === "home") return "Consuming";
+  if (kind === "battery") return w > 0 ? "Discharging" : w < 0 ? "Charging" : "Standby";
+  return w > 0 ? "Importing" : w < 0 ? "Exporting" : "Neutral";
+}
+/** live_points_panel.js _colorClass. */
+function tileColour(tile, key) {
+  const parts = valueParts(key);
+  if (!parts) return "faint";
+  const n = numOf(key), t = parts[0];
+  if (tile === "battery_power") return n > 0 ? "warn" : n < 0 ? "ok" : "muted";
+  if (tile === "grid_power") return n > 0 ? "bad" : n < 0 ? "ok" : "muted";
+  if (tile === "solar") return n > 0 ? "warn" : "muted";
+  if (tile === "soc") return n >= 80 ? "ok" : n >= 30 ? "cyan" : n >= 15 ? "warn" : "bad";
+  if (tile === "battery_state") { const s = t.toLowerCase(); return s.includes("discharg") ? "warn" : s.includes("charg") ? "ok" : "muted"; }
+  if (tile === "grid_mode") return t.includes("Forming") ? "warn" : "ok";
+  if (tile === "inverter") return t === "Running" ? "ok" : t === "Fault" ? "bad" : "warn";
+  return null;
+}
+/** dashboard.html: Battery Status OK green, Warning amber, Error red. */
+function healthColour(key) {
+  const parts = valueParts(key);
+  const t = parts ? parts[0] : "";
+  return t === "OK" ? "ok" : t === "Warning" ? "warn" : t === "Error" ? "bad" : "muted";
+}
+const present = (row) => pointOf(row.key) !== undefined;
+const label = (r, cls) => el("span", { class: "l" + (cls || "") }, r.label, tag(r.key));
 
 function cardBody(card, rows) {
   if (card.type === "flow") {
     return el("div", { class: "rows" }, rows.map((r) => {
-      const [colour, word] = flowOf(r.kind, numOf(r.key));
-      return el("div", { class: "row three" }, el("span", { class: "l" }, r.label),
-        valueEl(r.key, colour), el("span", { class: "w" + (colour && r.kind !== "solar" ? " c-" + colour : "") }, word));
+      const w = numOf(r.key), word = flowWord(r.kind, w);
+      const wc = offline ? "" : r.kind === "battery" || r.kind === "grid" ? powerColour(w, r.kind) : "";
+      return el("div", { class: "row three" }, label(r),
+        valueEl(r.key, powerColour(w, r.kind)), el("span", { class: "w" + (wc ? " c-" + wc : "") }, word));
     }));
   }
   if (card.type === "pairs") {
     return el("div", { class: "pairs" }, rows.map((r) =>
-      el("div", { class: "row" }, el("span", { class: "l" }, r.label), valueEl(r.key))));
+      el("div", { class: "row" }, label(r), valueEl(r.key, r.kind === "health" ? healthColour(r.key) : null))));
   }
   if (card.type === "list") {
     return el("div", { class: "rows" }, rows.map((r) =>
       el("div", { class: "row" },
-        el("span", { class: "l" + (r.strong ? " strong" : "") + (r.sub ? " sub" : "") + (r.tint ? " c-" + r.colour : "") }, r.label),
-        valueEl(r.key, r.tint ? null : r.colour))));
+        label(r, (r.strong ? " strong" : "") + (r.sub ? " sub" : "") + (r.tint ? " c-" + r.tint : "")),
+        valueEl(r.key, r.kind ? powerColour(numOf(r.key), r.kind) : null, { mwh: card.mwh }))));
   }
   if (card.type === "soc") {
     const soc = numOf(card.ring);
@@ -471,84 +568,170 @@ function cardBody(card, rows) {
     };
     const text = (cls, y, t) => { const e = document.createElementNS(NS, "text"); e.setAttribute("x", 55); e.setAttribute("y", y);
                                   e.setAttribute("text-anchor", "middle"); if (cls) e.setAttribute("class", cls); e.textContent = t; return e; };
-    svg.append(circle("ring-bg"), ...(soc === null ? [] : [circle("ring", part)]), text(null, 60, soc === null ? "—" : String(Math.round(soc))), text("pct", 78, "%"));
+    svg.append(circle("ring-bg"), ...(soc === null ? [] : [circle("ring s-" + socColour(soc, numOf("reserve")), part)]),
+               text(null, 60, soc === null ? "—" : String(Math.round(soc))), text("pct", 78, "%"));
     const wrap = el("div", { title: sourceText(card.ring) }); wrap.append(svg);
     return el("div", { class: "soc" }, wrap, el("div", { class: "rows" }, rows.map((r) =>
-      el("div", { class: "row" }, el("span", { class: "l" }, r.label), valueEl(r.key)))));
+      el("div", { class: "row" }, label(r), valueEl(r.key)))));
   }
-  return el("div", { class: "tiles" }, rows.map((r) => {
-    const colour = r.kind && ["battery", "solar", "grid"].includes(r.kind) ? flowOf(r.kind, numOf(r.key))[0]
-      : r.kind ? stateColour(r.kind, r.key) : r.colour === "accent" ? null : r.colour;
-    return el("div", { class: "tile" }, el("div", { class: "card-label" }, r.label), valueEl(r.key, colour));
-  }));
+  return el("div", { class: "tiles" }, rows.map((r) =>
+    el("div", { class: "tile" }, el("div", { class: "card-label" }, r.label, tag(r.key)),
+       valueEl(r.key, r.tile ? tileColour(r.tile, r.key) : null, { tile: true }))));
+}
+
+/** app.js fmt.ago and lastGoodText. */
+function ago(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`;
+}
+function lastGoodText() {
+  const g = lastGood[selected];
+  if (!g) return "No reading yet";
+  const hm = new Date(g.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return `Last reading ${hm} (${ago(g.ts)})`;
+}
+
+/** Which points to draw: the live ones, or the last good reading while the device is not live. */
+function choosePoints(d) {
+  offline = !!d && stateOf(d)[0] !== "live";
+  shown = offline && lastGood[selected] ? lastGood[selected].points : points;
 }
 
 function renderDashboard() {
-  if (!points) return [el("p", { class: "small" }, "No readings yet.")];
+  if (!points && !shown) return [el("p", { class: "small" }, "No readings yet.")];
+  const d = devices.find((x) => x.id === selected);
+  const out = [];
+  if (offline && d) {
+    const [state, why] = stateOf(d);
+    out.push(el("div", { class: "banner", role: "alert" },
+      el("b", null, (state === "paused" ? "Paused: " : "Unreachable: ") + d.id),
+      el("div", null, lastGood[selected] ? lastGoodText() + ". The bridge keeps retrying; the figures below are from then."
+        : "No reading yet. The bridge keeps retrying."),
+      why ? el("div", { class: "small" }, why) : null));
+  }
   const cards = DASH.map((card) => {
     const rows = card.rows.filter(present);
     if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
-    return el("div", { class: "card" + (card.wide ? " wide" : "") },
-      el("div", { class: "card-label" }, card.title), cardBody(card, rows));
+    const title = el("div", { class: "card-label" }, card.title,
+      card.acType ? el("span", { class: "sub-title" }, ` (${acType()})`) : null);
+    // Modbus Bridge greys these cards; we grey Live Points too, so "Charging" never reads as now (rule 8).
+    const stale = offline && card.id !== "lifetime";
+    return el("div", { class: "card" + (card.wide ? " wide" : "") + (stale ? " is-stale" : "") },
+      stale ? el("div", { class: "stale-note" }, lastGoodText()) : null, title, cardBody(card, rows));
   }).filter(Boolean);
   if (!cards.length) return [el("p", { class: "small" }, "None of the dashboard's points are on this device. The Explorer tab lists what it has.")];
-  return [el("div", { class: "dash" }, cards)];
+  out.push(el("div", { class: "dash" }, cards));
+  return out;
 }
 
-/** The top bar's dots, as Modbus Bridge's: grid, solar, load and the battery's state. */
+/* topbar.html: the icons, drawn with Modbus Bridge's SVG paths. */
+const ICON = {
+  grid: "M12 2 7 22M12 2l5 20M4 6h16M6.5 10h11M4 6v2M20 6v2M6.5 10v2M17.5 10v2M10 10l5.4 5.5M14 10l-5.4 5.5M8.6 15.5h6.8M7 22h10",
+  solar: "M6 3h12l3 11H3z|M10 3 9 14M14 3l1 11M4.5 8.5h15M12 14v7M8 21h8",
+  load: "M3 11 12 3l9 8|M5 9.5V21h14V9.5|M10 21v-6h4v6",
+  up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", flat: "M6 12h12", cross: "M6 6l12 12M18 6L6 18",
+};
+function icon(paths, colour, width) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": width || 1.75,
+                                        "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "c-" + colour })) svg.setAttribute(k, v);
+  for (const d of paths.split("|")) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.append(p); }
+  return svg;
+}
+function batteryIcon(colour) {
+  const svg = icon("M10 2h4M10 13h4M10 16.5h4", colour);
+  const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  for (const [k, v] of Object.entries({ x: 7, y: 4, width: 10, height: 17, rx: 2 })) r.setAttribute(k, v);
+  svg.prepend(r);
+  return svg;
+}
+const kw = (w) => (w === null ? "--" : (w / 1000).toFixed(2));   // fmt.kw
+const DIR = { export: ["up", "ok"], import: ["down", "draw"], idle: ["flat", "warn"], down: ["cross", "bad"],
+              charge: ["up", "ok"], discharge: ["down", "draw"] };
+
+/** app.js gridDir and batteryDir. */
+function gridDir() {
+  if (offline) return null;
+  const conn = pointOf("701.ConnSt");
+  if (conn && !noValue(conn) && words(conn.value) !== "Connected") return "down";
+  const w = numOf("701.W");
+  if (w === null) return null;
+  return w <= -5 ? "export" : w >= 5 ? "import" : "idle";
+}
+function batteryDir() {
+  if (offline) return null;
+  const p = pointOf("label.battery_inverter_state");
+  if (!p || noValue(p)) return null;
+  const s = String(p.value);
+  return s === "charging" ? "charge" : s === "discharging" ? "discharge" : "idle";
+}
+
 function renderTop(d) {
-  const dots = [];
-  if (d && d.ready && points) {
-    const grid = pointOf("label.grid_connection_status");
-    if (grid) dots.push(["Grid", noValue(grid) ? "" : stateColour("grid-state", "label.grid_connection_status") === "export" ? "on" : "bad", sourceText("label.grid_connection_status")]);
-    const solar = numOf("label.solar_total_power");
-    if (pointOf("label.solar_total_power")) dots.push(["Solar", solar > 0 ? "on" : "", sourceText("label.solar_total_power")]);
-    const load = numOf("label.home_load_power");
-    if (pointOf("label.home_load_power")) dots.push(["Load", load !== null ? "on" : "", sourceText("label.home_load_power")]);
-    const bat = numOf("label.battery_power_fine");
-    if (pointOf("label.battery_power_fine") && bat !== null) {
-      const [colour, word] = flowOf("battery", bat);
-      dots.push([word, colour || "", sourceText("label.battery_power_fine")]);
+  const items = [];
+  if (d && (points || shown)) {
+    const g = gridDir(), gw = numOf("701.W"), [gp, gc] = DIR[g] || ["flat", "muted"];
+    if (pointOf("701.W")) items.push(el("span", { class: "tb", title: `Grid power: ${kw(gw === null ? null : Math.abs(gw))} kW, ${{ export: "exporting", import: "importing", idle: "idle", down: "grid not connected" }[g] || "no reading"}.` },
+      icon(ICON.grid, g === "down" ? "bad" : "ok"), icon(ICON[DIR[g] ? gp : "flat"], gc, 2.75),
+      el("span", { class: "kw wide" }, `${kw(gw === null ? null : Math.abs(gw))} kW`)));
+    const sw = numOf("label.solar_total_power");
+    if (pointOf("label.solar_total_power")) items.push(el("span", { class: "tb", title: `Solar power: ${kw(sw)} kW, ${(sw ?? 0) > 0 ? "generating" : "not generating"}.` },
+      icon(ICON.solar, (sw ?? 0) > 0 ? "ok" : "muted"), el("span", { class: "kw" }, `${kw(sw)} kW`)));
+    const hw = numOf("label.home_load_power");
+    if (pointOf("label.home_load_power")) items.push(el("span", { class: "tb", title: `Home load: ${kw(hw)} kW, ${(hw ?? 0) > 0 ? "consuming" : "none"}.` },
+      icon(ICON.load, (hw ?? 0) > 0 ? "ok" : "muted"), el("span", { class: "kw" }, `${kw(hw)} kW`)));
+    const soc = numOf("713.SoC");
+    if (pointOf("713.SoC")) {
+      const b = batteryDir(), [bp, bc] = DIR[b] || ["flat", "muted"];
+      const lvl = socColour(soc, numOf("reserve"));
+      items.push(el("span", { class: "tb", title: `Battery state of charge: ${soc === null ? "--" : Math.round(soc) + "%"}, ${{ charge: "charging", discharge: "discharging", idle: "idle" }[b] || "no reading"}.` },
+        batteryIcon(lvl), el("span", { class: "kw pct c-" + (soc === null ? "fg" : lvl) }, soc === null ? "--" : `${Math.round(soc)}%`),
+        icon(ICON[b === "charge" || b === "discharge" ? bp : "flat"], bc, 2.75)));
     }
   }
-  $("dots").replaceChildren(...dots.map(([t, cls, title]) => el("span", { class: "dot " + cls, title }, t)));
-  const [state, why] = d ? stateOf(d) : ["no device", null];
-  const live = state === "live";
-  $("conn").className = "conn " + (live ? "live" : "not-live");
-  $("conn").textContent = live ? "Connected" : state.charAt(0).toUpperCase() + state.slice(1);
-  $("conn").title = why || "";
+  $("dots").replaceChildren(...items);
+  $("dots").classList.toggle("is-stale", offline);
+}
+function renderConn(ok) {
+  $("conn").replaceChildren(ok ? "Connected" : "Disconnected", el("span", { class: "conn-dot" }));
+  $("conn").className = "conn " + (ok ? "live" : "not-live");
 }
 
-/** The device bar: which device, where, and its grid and inverter state. */
+/** The device bar: which device, where, its SoC, and its grid mode and inverter state. */
 function renderDevices() {
   const sel = $("device-select");
   sel.classList.toggle("hidden", devices.length < 2);
   sel.replaceChildren(...devices.map((d) => el("option", { value: d.id }, `${d.id} (${stateOf(d)[0]})`)));
   if (selected) sel.value = selected;
   const d = devices.find((x) => x.id === selected);
+  choosePoints(d);
   renderTop(d);
   const box = $("devices");
   if (!d) { box.replaceChildren(el("span", { class: "small" }, "No device.")); return; }
   const [state, why] = stateOf(d);
   const id = d.identity || {};
   const w = d.where || {};
-  const kv = (k, v) => el("span", null, el("span", { class: "k" }, k), el("span", { class: "v" }, v || "—"));
-  const pill = (label, key, kind) => {
-    const p = pointOf(key);
-    if (!p) return null;
-    const colour = stateColour(kind, key);
-    const cls = colour === "export" ? "ok" : colour === "bad" ? "bad" : colour === "draw" ? "warn" : "";
-    return el("span", null, el("span", { class: "k" }, label),
-      el("span", { class: "pill " + cls, title: sourceText(key) }, noValue(p) ? "—" : words(p.value)));
+  const kv = (k, v, key) => el("span", null, el("span", { class: "k" }, k, key ? tag(key) : null), el("span", { class: "v" }, v || "—"));
+  const pill = (lbl, key, colour) => {
+    if (!pointOf(key)) return null;
+    const parts = valueParts(key);
+    const cls = { ok: "ok", bad: "bad", warn: "warn" }[colour] || "";
+    return el("span", null, el("span", { class: "k" }, lbl, tag(key)),
+      el("span", { class: "pill " + (parts ? cls : ""), title: sourceText(key) }, parts ? parts[0] : "—"));
   };
+  const g = gridMode(), inv = valueParts("701.InvSt");
+  box.classList.toggle("is-stale", offline);
   box.replaceChildren(
     el("span", null, el("span", { class: "k" }, "Viewing"), el("span", { class: "id" }, d.id), " ",
        el("span", { class: "state " + state.replace(" ", "-") }, state)),
     kv("Maker", id.manufacturer), kv("Model", id.model), kv("Serial", id.serial),
     kv("IP", w.host ? (w.port === 502 ? w.host : `${w.host}:${w.port}`) : null), kv("Unit", w.unit !== undefined ? String(w.unit) : null),
-    kv("FW", id.version),
-    el("span", { class: "pills" }, pill("Grid", "label.grid_connection_status", "grid-state"), pill("Inverter", "701.InvSt", "inverter")),
-    ...(why ? [el("div", { class: "why" }, why)] : []));
+    // SoC, not firmware, as Modbus Bridge (its #258); firmware is in the Explorer (model 1).
+    kv("SoC", numOf("713.SoC") === null ? null : `${numOf("713.SoC")}%`, "713.SoC"),
+    el("span", { class: "pills" },
+      pill("Grid", "701.DERMode", g === "Grid Forming" ? "warn" : "ok"),
+      pill("Inverter", "701.InvSt", inv && inv[0] === "Running" ? "ok" : inv && inv[0] === "Fault" ? "bad" : "warn")),
+    ...(why && !offline ? [el("div", { class: "why" }, why)] : []));
 }
 
 function table(headers, rows) {
@@ -871,6 +1054,9 @@ async function refresh() {
         catch (e) { if (e.status === 409) audit = { off: true }; else throw e; }
       }
     }
+    const now = devices.find((x) => x.id === selected);
+    if (now && points && stateOf(now)[0] === "live") lastGood[selected] = { points, ts: Date.now() };
+    renderConn(true);
     lastOk = new Date();
     $("fetched").textContent = `Fetched ${lastOk.toLocaleTimeString()}`;
     $("error").classList.add("hidden");
@@ -884,6 +1070,7 @@ async function refresh() {
       if (had) fail("The API refused the token (" + e.message + ")");
       lastOk = null; return;
     }
+    renderConn(false);
     fail("Refresh failed: " + e.message);
   }
   const d = devices.find((x) => x.id === selected);
@@ -921,6 +1108,13 @@ $("forget").addEventListener("click", () => { signOut(); signIn(null); });
 $("device-select").addEventListener("change", (e) => {
   if (e.target.value !== selected) group = "all";
   selected = e.target.value; detail = points = info = quirks = audit = settings = client = null; reasonText = clientReason = ""; refresh();
+});
+$("sources").setAttribute("aria-pressed", String(showSources));
+$("sources").addEventListener("click", () => {
+  showSources = !showSources;
+  try { localStorage.setItem("modbus-bridge-show-sources", showSources ? "1" : "0"); } catch (e) { /* per page view only */ }
+  $("sources").setAttribute("aria-pressed", String(showSources));
+  render();
 });
 $("filter").addEventListener("input", () => { if (tab === "points") $("panel").replaceChildren(...renderPoints()); });
 for (const b of document.querySelectorAll("nav [data-tab]")) {
