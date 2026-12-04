@@ -116,7 +116,9 @@ def test_unreadable_device_does_not_stop_the_others(tmp_path, monkeypatch, caplo
         run_for(lifespan, 0.05, check)
     assert seen["a"]["ready"] is True
     assert seen["b"]["ready"] is False
-    assert seen["b"]["last_error"] == "ModbusConnectionError: could not connect to 192.0.2.11"
+    assert seen["b"]["last_error"].startswith(
+        "ModbusConnectionError: could not connect to 192.0.2.11 (check"
+    )
     assert "identity" not in seen["b"]
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
     # (3) once at WARNING, though it is tried several times

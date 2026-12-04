@@ -396,13 +396,13 @@ class ActiveQuirks:
             else:
                 self.readings.append(top[0])
         for quirk_set in self.sets:
-            _LOGGER.info(
+            _LOGGER.debug(
                 "Quirk set %s (%s layer) applies; source: %s",
                 quirk_set.id, quirk_set.layer, quirk_set.source,
             )  # fmt: skip
         for quirk in self.quirks:
             state = "switched off" if quirk.id in self.disabled else "active"
-            _LOGGER.info(
+            _LOGGER.debug(
                 "Quirk %s on %s %s: %s (%s); source: %s",
                 quirk.id, quirk.point, state, _describe(quirk.changes), quirk.reason, quirk.source,
             )  # fmt: skip
@@ -413,7 +413,7 @@ class ActiveQuirks:
             self._fail,
         )
         for item in (*self.engine.all_constants, *self.engine.all_rules):
-            _LOGGER.info(
+            _LOGGER.debug(
                 "%s %s (%s) %s: %s (%s); source: %s",
                 "Constant" if isinstance(item, Constant) else "Rule", item.id,
                 f"{item.name} = {item.value}" if isinstance(item, Constant) else item.key,
@@ -423,20 +423,33 @@ class ActiveQuirks:
             )  # fmt: skip
         for reading in self.all_readings:
             state = "switched off" if reading.id in self.disabled else "active"
-            _LOGGER.info(
+            _LOGGER.debug(
                 "Reading %s (%s) %s: %s %s at %d (%s); source: %s",
                 reading.id, reading.key, state, reading.table, reading.type, reading.address,
                 reading.reason, reading.source,
             )  # fmt: skip
         self.all_writes = [w for s in self.sets for w in s.writes]
         for item in self.all_writes:
-            _LOGGER.info(
+            _LOGGER.debug(
                 "Write quirk %s %s: write at SunSpec base %d (%s); source: %s", item.id,
                 "switched off" if item.id in self.disabled else "active", item.base, item.reason,
                 item.source,
             )  # fmt: skip
         for quirk_set in self.not_matched:
-            _LOGGER.info("Quirk set %s does not match this device", quirk_set.id)
+            _LOGGER.debug("Quirk set %s does not match this device", quirk_set.id)
+
+    def summary(self) -> str:
+        """One line for the start-up log: the sets, how many items are active, which are off."""
+        if not self.sets:
+            return "no quirk set applies"
+        items = [
+            *self.quirks, *self.engine.all_constants, *self.engine.all_rules,
+            *self.all_readings, *self.all_writes,
+        ]  # fmt: skip
+        off = sorted(item.id for item in items if item.id in self.disabled)
+        names = ", ".join(s.id for s in self.sets)
+        text = f"quirk sets {names} apply; {len(items) - len(off)} quirks active"
+        return text + (f", switched off: {', '.join(off)}" if off else "")
 
     @property
     def write_base(self) -> WriteQuirk | None:

@@ -17,8 +17,17 @@ A bridge for Modbus TCP energy devices: batteries, and solar and hybrid inverter
 You need:
 
 1. Python 3.12 or newer.
-2. A Modbus TCP device that speaks SunSpec, with its address, port (usually 502) and unit id (usually 1).
+2. A Modbus TCP device that speaks SunSpec, with its address, port (usually 502) and unit id (usually 1). The [prerequisites table](INSTALL.md#prerequisites) says where to find each.
 3. No other Modbus client on that device while the bridge runs.
+
+Check the device answers first, with your address and port:
+
+```sh
+ping -c 3 192.0.2.10
+nc -vz -G 3 192.0.2.10 502    # macOS; on Linux: nc -vz -w 3 192.0.2.10 502
+```
+
+`nc` must say "succeeded" (or "open"). If not, see [the checks](INSTALL.md#before-the-first-run-check-the-device-answers) before going on.
 
 Install:
 
@@ -46,7 +55,7 @@ PKG=$(~/modbus-bridge-venv/bin/python -c "import modbus_bridge, os; print(os.pat
 
 For a FranklinWH aGate, also add `--pics "$PKG/pics_profiles/SM-000028.json"`.
 
-Open <http://127.0.0.1:8080/ui> and paste the token from `~/.modbus-bridge-token`.
+When the log says `Web page: http://127.0.0.1:8080/ui`, open <http://127.0.0.1:8080/> and paste the token from `~/.modbus-bridge-token`.
 
 **No device?** The FranklinWH gateway emulator acts as an aGate on your own computer: see [Try it without a device](INSTALL.md#try-it-without-a-device).
 

@@ -341,6 +341,13 @@ class DeviceService:
             self.user = self.user_store.load()
             self.user_store.audit.load()
         self.quirks = self._build(self.user)
+        identity = self.device.identity
+        _LOGGER.info(
+            "Device %s: %s, firmware %s; %s. Details: the web page's Quirks tab, "
+            "/api/v1/devices/%s/quirks, or --log-level debug",
+            self.device_id, _describe(identity), identity.version or "unknown",
+            self.quirks.summary(), self.device_id,
+        )  # fmt: skip
         async with self._poll_lock:
             implemented = await self._implemented(self.device)
         self.poller = Poller(self._unit, self.device.chain, implemented, self.quirks)

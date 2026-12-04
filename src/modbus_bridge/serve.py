@@ -36,7 +36,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
-from modbus_connection import ModbusError, ModbusTcpParams
+from modbus_connection import ModbusConnectionError, ModbusError, ModbusTcpParams
 from modbus_connection.model.sunspec import SunSpecError
 from modbus_connection.tmodbus import ModbusConnection
 
@@ -75,6 +75,8 @@ class BridgeServer(uvicorn.Server):
 
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets)
+        if not self.should_exit:
+            _LOGGER.info("Web page: http://%s:%d/ui", self.config.host, self.config.port)
         if self._work is not None and not self.should_exit:
             self._task = asyncio.ensure_future(self._work())
             self._task.add_done_callback(self._ended)
@@ -198,7 +200,13 @@ async def retry_setup(
 
 
 def _why(err: BaseException) -> str:
-    return f"{type(err).__name__}: {err}"
+    text = f"{type(err).__name__}: {err}"
+    if isinstance(err, ModbusConnectionError):
+        text += (
+            " (check the address and port with `ping` and `nc -vz <address> <port>`, that "
+            "Modbus TCP is turned on in the device, and that no other Modbus client is connected)"
+        )
+    return text
 
 
 def build(args: argparse.Namespace) -> FastAPI:
@@ -353,8 +361,9 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
                         help="also run the MQTT publisher in this process")  # fmt: skip
     mqtt.add_broker_options(parser)
     parser.add_argument("--mqtt-prefix", default=DEFAULT_PREFIX)
+    mqtt.add_log_option(parser)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    mqtt.configure_logging(args.log_level)
     try:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
@@ -368,7 +377,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         def work() -> Awaitable[None]:
             return mqtt.run_devices(options, broker=broker)
 
-    config = uvicorn.Config(app, host=args.listen_host, port=args.listen_port, log_level="info")
+    debug = args.log_level == "debug"
+    config = uvicorn.Config(
+        app, host=args.listen_host, port=args.listen_port,
+        log_level="debug" if debug else "warning", access_log=debug,
+    )  # fmt: skip
     server = BridgeServer(config, work)
     server.run()  # a failed start-up exits with code 3 (uvicorn)
     return 1 if server.failure is not None else 0

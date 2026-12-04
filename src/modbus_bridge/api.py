@@ -22,7 +22,7 @@ from importlib.resources import files
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from modbus_connection import ModbusError, ModbusExceptionError
 
 from .quirks import QuirkError
@@ -125,6 +125,11 @@ def create_app(
     app = FastAPI(title="modbus-bridge", version="1", lifespan=lifespan)
     app.state.tokens = list(tokens)
     auth = [Depends(require_token)]
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        """The bare address opens the web page."""
+        return RedirectResponse("/ui")
 
     @app.get("/ui", include_in_schema=False)
     async def ui() -> HTMLResponse:

@@ -44,10 +44,49 @@ There is no Home Assistant add-on yet.
 
 ## Prerequisites
 
-1. **Python 3.12 or newer.**
-2. **A Modbus TCP device that speaks SunSpec**, with its address, port (usually 502) and unit id (usually 1).
-3. **Only one Modbus client at a time.** Many devices, the FranklinWH aGate among them, handle one client badly. Stop any other integration that reads the same device first.
-4. For Home Assistant: an **MQTT broker**, such as Home Assistant's Mosquitto add-on, with MQTT set up in Home Assistant, and a broker user for the bridge.
+**The device**, the Modbus TCP server the bridge reads. Write these down first:
+
+| What | Example | Where to find it | Bridge option |
+|---|---|---|---|
+| Address | `192.0.2.10` | Your router's list of devices, or the device's app. Give it a fixed address (a DHCP reservation), or the bridge loses it when it moves. | `--device-host` |
+| Port | `502` | The device's Modbus TCP setting. 502 is the standard; if the device says otherwise, use its port. | `--device-port` |
+| Unit id | `1` | The device's Modbus setting; usually 1. | `--unit` |
+| Modbus TCP turned on | — | The device's settings. On a FranklinWH aGate it is an installer setting. | — |
+| SunSpec | — | The device's documentation. The bridge reads SunSpec models. | — |
+| No other Modbus client | — | Stop any other integration that reads the same device. Many devices, the FranklinWH aGate among them, handle only one client. | — |
+
+**The computer** that runs the bridge:
+
+| What | Notes |
+|---|---|
+| Python 3.12 or newer | For route 2. Route 1 needs Docker or Podman instead. |
+| A network path to the device | Checked below, before the first run. |
+| For Home Assistant: an MQTT broker | Such as Home Assistant's Mosquitto add-on, with MQTT set up in Home Assistant, and a broker user for the bridge. |
+
+### Before the first run: check the device answers
+
+Run these from the computer that will run the bridge, with your device's address and port:
+
+1. **Can the computer reach the device?**
+
+   ```sh
+   ping -c 3 192.0.2.10
+   ```
+
+   Replies with times mean yes. "100.0% packet loss" or "Request timeout" means the address is wrong, the device is off, or the network does not reach it. Some devices do not answer ping at all, so go on to step 2 either way.
+
+2. **Does the Modbus TCP port answer?**
+
+   ```sh
+   nc -vz -G 3 192.0.2.10 502    # macOS
+   nc -vz -w 3 192.0.2.10 502    # Linux
+   ```
+
+   - "succeeded" (macOS) or "open" (Linux): the port answers. Start the bridge.
+   - "Connection refused": the device is there, but Modbus TCP is off or uses another port.
+   - "timed out": wrong address, or the network does not reach it.
+
+3. **Only then start the bridge**, with the same address and port.
 
 ## 1. Docker Compose
 
@@ -137,8 +176,11 @@ Other options:
 | `--quirk-off ID` | none | Switch off one quirk (repeatable) |
 | `--user-quirks DIR` | off | Keep your own quirks in this folder |
 | `--mqtt` | off | Also publish to Home Assistant, in the same program ([Home Assistant](docs/guide/home-assistant.md)) |
+| `--log-level` | `info` | `info` gives a short log: one line per device with its quirks summed up. `debug` adds every quirk with its reason and source, the Modbus library's lines and each web request. `warning` shows only problems. |
 
 `modbus-bridge run --help` lists every option, and `modbus-bridge version` shows the installed version. The older form `python -m modbus_bridge.serve` still works.
+
+When it is ready, the log says `Web page: http://127.0.0.1:8080/ui`. The bare address, `http://127.0.0.1:8080/`, opens the same page.
 
 On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
 
@@ -203,6 +245,8 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 ## Troubleshooting
 
+**"could not connect to …"** at start. The bridge did not reach the device's Modbus TCP port. Do the [checks before the first run](#before-the-first-run-check-the-device-answers): `ping`, then `nc`. The bridge keeps running and tries again every 30 s.
+
 **A device shows unavailable, or `"ready": false`.** `/api/v1/devices` gives `last_error`. Check the address, port and unit, and that no other Modbus client is connected to the device: many devices, the aGate among them, take one client at a time. A device that cannot be read is tried again every 30 s ([Devices](#devices)).
 
 **A device shows "paused until …".** Its Modbus connection was paused on purpose ([Pause](docs/guide/pause.md)). Resume it on the device's **Settings** tab, or wait for the time.
@@ -219,11 +263,11 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 | | |
 |---|---|
-| Web page | `http://127.0.0.1:8080/ui` (`--listen-host`, `--listen-port`) |
+| Web page | `http://127.0.0.1:8080/` or `/ui` (`--listen-host`, `--listen-port`) |
 | REST API | `/api/v1/…`; the full list at `/docs` while the bridge runs ([The API](docs/guide/api.md)) |
 | API token | `~/.modbus-bridge-token` (`--token-file`); `data/bridge/token` in Docker Compose |
 | Settings and control logs | The folder given with `--settings`: `settings.json` and `control-<id>.jsonl` |
 | Your own quirks | The folder given with `--user-quirks` |
 | Shipped quirk sets and PICS profiles | In the package: `$PKG/quirk_sets` and `$PKG/pics_profiles` ([route 2](#2-python)); `/app/quirk_sets` and `/app/pics_profiles` in Docker |
-| Logs | The terminal the bridge runs in; `docker compose logs modbus-bridge` in Docker Compose |
+| Logs | The terminal the bridge runs in; `docker compose logs modbus-bridge` in Docker Compose. More detail with `--log-level debug`. |
 | Docker Compose data | `data/bridge` (token, broker password) and `data/mosquitto` |

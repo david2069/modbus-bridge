@@ -408,6 +408,25 @@ def add_broker_options(parser: argparse.ArgumentParser) -> None:
                         help="use TLS, checked against this CA")  # fmt: skip
 
 
+LOG_LEVELS = ("debug", "info", "warning")
+
+
+def add_log_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--log-level", choices=LOG_LEVELS, default="info",
+        help="info (default) gives a short log; debug adds every quirk with its source, "
+        "the Modbus library's lines and each web request",
+    )  # fmt: skip
+
+
+def configure_logging(level: str) -> None:
+    """The bridge's own lines at ``level``; the libraries' INFO lines only at debug."""
+    logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
+    logging.getLogger().setLevel(level.upper())
+    for name in ("tmodbus", "pymodbus", "httpx", "aiomqtt"):
+        logging.getLogger(name).setLevel(logging.DEBUG if level == "debug" else logging.WARNING)
+
+
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     parser.add_argument("--api-url", required=True)
@@ -416,8 +435,9 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
                         help="the device to publish (repeat for several)")  # fmt: skip
     add_broker_options(parser)
     parser.add_argument("--prefix", default="modbus_bridge")
+    add_log_option(parser)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    configure_logging(args.log_level)
     try:
         asyncio.run(until_stopped(run_devices(args)))
     except (PublisherError, BrokerError, OSError) as err:
