@@ -260,6 +260,7 @@ def build(args: argparse.Namespace) -> FastAPI:
             write_access=(access := resolve_access(device.id, args.allow_writes, args.settings)),
         )
         _LOGGER.info("Writes for %s: %s", device.id, access.source)
+        services[device.id].where = {"host": device.host, "port": device.port, "unit": device.unit}
     where = {device.id: f"{device.host}:{device.port} unit {device.unit}" for device in devices}
 
     address = {device.id: device.address for device in devices}

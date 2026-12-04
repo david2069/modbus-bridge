@@ -9,25 +9,67 @@
      the API answers 401 and the page asks for the token. Nothing is loaded from
      outside the bridge. -->
 <style>
+  /* Colours from franklinwh-modbus-bridge static/css/design-system.css (MIT, same owner). */
   :root {
-    --bg: #fafaf9; --fg: #1c1917; --muted: #6b6560; --line: #e2dfdb; --panel: #ffffff;
-    --live: #166534; --warn: #92400e; --bad: #991b1b; --accent: #1d4ed8; --missing: #9a3412;
+    --bg: #f1f5f9; --fg: #0f172a; --muted: #64748b; --line: rgba(0,0,0,0.10); --panel: #ffffff;
+    --panel-2: #f8fafc; --live: #059669; --warn: #b45309; --bad: #dc2626; --accent: #0891b2;
+    --accent-soft: rgba(6,182,212,0.12); --missing: #9a3412;
+    --solar: #d97706; --draw: #ea580c; --export: #059669; --ring: #06b6d4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #161514; --fg: #ebe8e4; --muted: #a29d97; --line: #34312e; --panel: #1f1d1b;
-      --live: #4ade80; --warn: #fbbf24; --bad: #f87171; --accent: #93b4ff; --missing: #fdba74;
+      --bg: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --line: rgba(255,255,255,0.08); --panel: #1e293b;
+      --panel-2: #334155; --live: #10b981; --warn: #f59e0b; --bad: #ef4444; --accent: #06b6d4;
+      --accent-soft: rgba(6,182,212,0.15); --missing: #fdba74;
+      --solar: #f59e0b; --draw: #f97316; --export: #10b981; --ring: #22d3ee;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline;
-           padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 16px; margin: 0; }
+  .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100vh; }
+  .sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+             flex-direction: column; position: sticky; top: 0; height: 100vh; }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 14px 14px 12px;
+           border-bottom: 1px solid var(--line); }
+  .brand .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent);
+                 display: grid; place-items: center; color: #fff; flex: none; }
+  .brand b { display: block; font-size: 14px; } .brand small { color: var(--muted); font-size: 12px; }
+  nav.side { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; }
+  nav.side button { display: flex; gap: 10px; align-items: center; border: 0; background: none;
+                    padding: 8px 10px; border-radius: 6px; text-align: left; }
+  nav.side button svg { width: 18px; height: 18px; flex: none; }
+  nav.side button:hover { background: var(--panel-2); }
+  nav.side button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .side-foot { margin-top: auto; padding: 12px 14px; color: var(--muted); font-size: 11.5px;
+               border-top: 1px solid var(--line); text-align: center; }
+  .side-foot a { color: var(--muted); margin: 0 4px; }
+  header.topbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; min-height: 52px;
+                  padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
+                  position: sticky; top: 0; z-index: 5; }
+  .dots { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; font-weight: 600;
+          letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .dot::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+                margin-left: 6px; background: var(--muted); opacity: .5; vertical-align: 1px; }
+  .dot.on::after { background: var(--live); opacity: 1; } .dot.draw { color: var(--draw); }
+  .dot.draw::after { background: var(--draw); opacity: 1; } .dot.export { color: var(--export); }
+  .dot.export::after { background: var(--export); opacity: 1; }
+  .dot.bad { color: var(--bad); } .dot.bad::after { background: var(--bad); opacity: 1; }
+  .topbar .conn { font-size: 13px; font-weight: 600; } .topbar .conn.live { color: var(--live); }
+  .topbar .conn.not-live { color: var(--warn); }
   header .fetched { color: var(--muted); font-size: 13px; }
-  header button { margin-left: auto; }
-  main { padding: 16px; max-width: 1800px; margin: 0 auto; }
+  .topbar .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  main { padding: 16px 20px; max-width: 1500px; }
+  @media (max-width: 800px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center;
+               align-content: flex-start;
+               border-right: 0; border-bottom: 1px solid var(--line); }
+    .brand { border-bottom: 0; }
+    nav.side { flex-direction: row; flex-wrap: wrap; padding: 4px 8px 8px; }
+    nav.side button { padding: 6px 8px; } .side-foot { display: none; }
+    main, header.topbar { padding-left: 16px; padding-right: 16px; }
+  }
   form.token { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   input, button, select { font: inherit; color: inherit; background: var(--panel);
                           border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
@@ -35,18 +77,58 @@
   button:hover { border-color: var(--accent); }
   .banner { padding: 10px 12px; border-radius: 6px; margin: 0 0 12px;
             border: 1px solid var(--bad); color: var(--bad); }
-  .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-             gap: 10px; margin-bottom: 16px; }
-  .device { text-align: left; padding: 10px 12px; background: var(--panel); }
-  .device[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .device .id { font-weight: 600; }
-  .device .who, .device .why { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .devbar { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; padding: 10px 16px;
+            margin-bottom: 8px; font-size: 13px; }
+  .devbar .k { color: var(--muted); margin-right: 6px; }
+  .devbar .v { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  .devbar .id { color: var(--accent); font-weight: 600; }
+  .devbar .pills { margin-left: auto; display: flex; gap: 14px; align-items: center; }
+  .devbar .why { flex-basis: 100%; color: var(--warn); overflow-wrap: anywhere; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+          background: var(--panel-2); color: var(--muted); }
+  .pill.ok { background: rgba(16,185,129,.14); color: var(--live); }
+  .pill.warn { background: rgba(245,158,11,.16); color: var(--warn); }
+  .pill.bad { background: rgba(239,68,68,.14); color: var(--bad); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .dash .card { padding: 18px 20px; }
+  .dash .wide { grid-column: 1 / -1; }
+  .card-label { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+                color: var(--muted); margin-bottom: 14px; }
+  .rows { display: grid; gap: 9px; }
+  .row { display: grid; grid-template-columns: minmax(5em, 1fr) auto; gap: 12px; align-items: baseline; }
+  .row.three { grid-template-columns: minmax(4.5em, 1fr) auto minmax(6em, 1fr); }
+  .row .l { color: var(--muted); } .row .l.strong { color: var(--fg); font-weight: 600; }
+  .row .l.sub { padding-left: 14px; }
+  .row .w { text-align: right; color: var(--muted); font-size: 12.5px; }
+  .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700;
+         font-variant-numeric: tabular-nums; text-align: right; }
+  .val .u { font-weight: 400; color: var(--muted); margin-left: 3px; font-size: 12px; }
+  .pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 36px; }
+  .c-solar { color: var(--solar); } .c-draw { color: var(--draw); } .c-export { color: var(--export); }
+  .c-bad { color: var(--bad); }
+  .row .l.c-solar { color: var(--solar); } .row .l.c-export { color: var(--export); }
+  .row .l.c-bad { color: var(--bad); }
+  .soc { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 24px; align-items: center; }
+  .soc svg { width: 110px; height: 110px; }
+  .soc .ring-bg { stroke: var(--panel-2); } .soc .ring { stroke: var(--ring); }
+  .soc text { fill: var(--fg); font: 700 26px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .soc text.pct { font: 12px system-ui, sans-serif; fill: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile .card-label { margin-bottom: 4px; font-size: 11px; }
+  .tile .val { text-align: left; }
+  .dash .none { color: var(--muted); }
+  .stale .dash { opacity: 0.55; }
+  @media (max-width: 900px) { .dash { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 480px) { .pairs { grid-template-columns: minmax(0, 1fr); }
+                              .soc { grid-template-columns: 90px minmax(0, 1fr); gap: 14px; }
+                              .soc svg { width: 90px; height: 90px; } }
   .state { font-weight: 600; }
   .state.live { color: var(--live); } .state.failing, .state.not-ready { color: var(--warn); }
   .state.refused { color: var(--bad); } .state.paused { color: var(--warn); }
-  nav { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
-  nav button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
-  nav input { margin-left: auto; min-width: 0; flex: 0 1 240px; }
+  .filter-row { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+  .filter-row input { min-width: 0; flex: 0 1 260px; }
   .wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line);
@@ -58,7 +140,7 @@
   td.id { white-space: nowrap; }
   .missing { color: var(--missing); font-style: italic; }
   .small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
-  .stale table, .stale .devices { opacity: 0.55; }
+  .stale table, .stale .devbar { opacity: 0.55; }
   h2 { font-size: 14px; margin: 18px 0 8px; }
   .explorer { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; align-items: start; }
   .groups { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px;
@@ -97,10 +179,33 @@
 </style>
 </head>
 <body>
-<header>
-  <h1>modbus-bridge</h1>
-  <span class="fetched" id="fetched"></span>
-  <button id="forget" class="hidden" type="button">Forget token</button>
+<div class="shell">
+<aside class="sidebar">
+  <div class="brand">
+    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+    <div><b>modbus-bridge</b><small>Modbus TCP bridge</small></div>
+  </div>
+  <nav class="side" role="tablist">
+    <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
+    <button type="button" role="tab" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Explorer</button>
+    <button type="button" role="tab" data-tab="quirks" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>Quirks</button>
+    <button type="button" role="tab" data-tab="audit" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Audit log</button>
+    <button type="button" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+  </nav>
+  <div class="side-foot">
+    <div>Unofficial · not affiliated with any maker</div>
+    <div>API: <a href="/docs">/docs</a></div>
+  </div>
+</aside>
+<div>
+<header class="topbar">
+  <div class="dots" id="dots"></div>
+  <span class="conn" id="conn"></span>
+  <div class="right">
+    <select id="device-select" class="hidden" aria-label="Device"></select>
+    <span class="fetched" id="fetched"></span>
+    <button id="forget" class="hidden" type="button">Forget token</button>
+  </div>
 </header>
 <main>
   <div id="error" class="banner hidden" role="alert"></div>
@@ -112,22 +217,20 @@
     <span class="small">Kept in this browser tab only.</span>
   </form>
   <div id="content" class="hidden">
-    <div class="devices" id="devices"></div>
-    <nav role="tablist">
-      <button type="button" role="tab" data-tab="points" aria-selected="true">Points</button>
-      <button type="button" role="tab" data-tab="quirks" aria-selected="false">Quirks</button>
-      <button type="button" role="tab" data-tab="audit" aria-selected="false">Audit log</button>
-      <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    <div class="card devbar" id="devices"></div>
+    <div class="filter-row" id="filter-row">
       <input id="filter" type="search" placeholder="Filter models or points" aria-label="Filter models or points">
-    </nav>
+    </div>
     <section id="panel"></section>
   </div>
 </main>
+</div>
+</div>
 <script>
 "use strict";
 const API = "/api/v1";
 const KEY = "modbus-bridge-token";
-let token = null, selected = null, tab = "points", timer = null, lastOk = null;
+let token = null, selected = null, tab = "dashboard", timer = null, lastOk = null;
 let devices = [], detail = null, points = null, info = null, quirks = null, audit = null, group = "all";
 let settings = null, saving = false, reasonText = "", client = null, untilText = "", clientReason = "";
 let base = 0;
@@ -222,24 +325,230 @@ function show(value, point) {
   return String(value);
 }
 
-function renderDevices() {
-  const box = $("devices");
-  box.replaceChildren(...devices.map((d) => {
-    const [state, why] = stateOf(d);
-    const id = d.identity || {};
-    const who = [id.manufacturer, id.model, id.version && `firmware ${id.version}`,
-                 id.serial ? `serial ${id.serial}` : "no serial"].filter(Boolean).join(" · ");
-    const button = el("button", { class: "device", type: "button", "aria-pressed": String(d.id === selected) },
-      el("div", null, el("span", { class: "id" }, d.id), " ",
-         el("span", { class: "state " + state.replace(" ", "-") }, state)),
-      el("div", { class: "who" }, d.identity ? who : "identity not read yet"),
-      why ? el("div", { class: "why" }, why) : null);
-    button.addEventListener("click", () => {
-      if (d.id !== selected) group = "all";
-      selected = d.id; detail = points = info = quirks = audit = settings = client = null; reasonText = clientReason = ""; refresh();
-    });
-    return button;
+/* ---- Dashboard, copied from franklinwh-modbus-bridge templates/tabs/dashboard.html ----
+   Each card is data: its rows name point keys. A row whose point the device does not
+   have is left out; a card with no rows is left out; a point with no value shows "—"
+   (rule 8). Hover shows the source key, as Modbus Bridge's "show sources". */
+
+/** No source: Modbus Bridge shows these as "--" too (it reads no grid energy counter). */
+const NO_SOURCE = "no source: neither this bridge nor Modbus Bridge reads it";
+const DASH = [
+  { id: "flow", title: "Power Flow Summary", type: "flow", rows: [
+    { label: "Solar", key: "label.solar_total_power", kind: "solar" },
+    { label: "Home", key: "label.home_load_power", kind: "home" },
+    { label: "Battery", key: "label.battery_power_fine", kind: "battery" },
+    // The family's grid power is SunSpec 701.W, > 0 importing (franklinwh-modbus controller.py).
+    { label: "Grid", key: "701.W", kind: "grid" } ] },
+  { id: "ac", title: "AC Power", type: "pairs", rows: [
+    { label: "Voltage", key: "701.LNV" }, { label: "Current", key: "701.A" },
+    { label: "Frequency", key: "701.Hz" }, { label: "Power Factor", key: "701.PF" },
+    { label: "Apparent", key: "701.VA" }, { label: "Reactive", key: "701.Var" } ] },
+  { id: "soc", title: "Battery State of Charge", type: "soc", ring: "713.SoC", rows: [
+    { label: "Active reserve", key: "label.battery_reserve_active" },
+    { label: "SoH", key: "713.SoH" },
+    { label: "Mode", key: "label.battery_operating_mode" } ] },
+  { id: "solar", title: "Solar AC Inputs", type: "list", rows: [
+    { label: "Total Solar", key: "label.solar_total_power", strong: true, colour: "solar" },
+    { label: "Local", key: "label.solar_local_power", sub: true },
+    { label: "Remote 1", key: "label.solar_remote_power_1", sub: true },
+    { label: "Remote 2", key: "label.solar_remote_power_2", sub: true } ] },
+  { id: "battery", title: "Battery", type: "pairs", rows: [
+    { label: "DC Power", key: "714.DCW" }, { label: "Status", key: "713.Sta" },
+    { label: "SoC", key: "713.SoC" }, { label: "SoH", key: "713.SoH" },
+    { label: "Available", key: "713.WHAvail" }, { label: "Rated", key: "713.WHRtg" },
+    { label: "Max Charge", key: "702.WChaRteMaxRtg" }, { label: "Max Discharge", key: "702.WDisChaRteMaxRtg" },
+    { label: "Ambient", key: "701.TmpAmb" }, { label: "Cabinet", key: "701.TmpCab" } ] },
+  { id: "lifetime", title: "Lifetime Energy", type: "list", rows: [
+    { label: "Solar PV Total", key: "label.solar_energy_total", colour: "solar", tint: true },
+    { label: "Discharged", key: "714.DCWhInj", colour: "export", tint: true },
+    { label: "Charged", key: "714.DCWhAbs", colour: "export", tint: true },
+    { label: "Grid Export", key: null, colour: "export", tint: true },
+    { label: "Grid Import", key: null, colour: "bad", tint: true } ] },
+  { id: "live", title: "Live Points", type: "tiles", wide: true, rows: [
+    { label: "State of Charge", key: "713.SoC", colour: "accent" },
+    { label: "Battery State", key: "label.battery_inverter_state", kind: "battery-state" },
+    { label: "Battery Power", key: "label.battery_power_fine", kind: "battery" },
+    { label: "Total Solar", key: "label.solar_total_power", kind: "solar" },
+    { label: "Home Load", key: "label.home_load_power" },
+    { label: "Grid Power", key: "701.W", kind: "grid" },
+    { label: "Grid Status", key: "label.grid_connection_status", kind: "grid-state" },
+    { label: "Inverter State", key: "701.InvSt", kind: "inverter" } ] },
+];
+
+const pointOf = (key) => (key && points && points.points ? points.points[key] : undefined);
+/** A number, or null when the point has no value. */
+function numOf(key) {
+  const p = pointOf(key);
+  return p && !noValue(p) && typeof p.value === "number" ? p.value : null;
+}
+/** "self_consumption" → "Self Consumption"; enums by name. */
+function words(v) {
+  if (v && typeof v === "object") v = "name" in v ? v.name : v.value;
+  if (/^[A-Z]{2,3}$/.test(String(v))) return String(v);  // OK, TOU: as Modbus Bridge shows them
+  return String(v).replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function sourceText(key) {
+  if (!key) return NO_SOURCE;
+  const p = pointOf(key);
+  if (!p) return `${key}: not on this device`;
+  return `${key}${p.label ? " (" + p.label + ")" : ""}` + (noValue(p) ? ": no value from the device" : "");
+}
+/** Value and unit, formatted as Modbus Bridge does (W, kWh/MWh, %, °C). */
+function valueParts(key) {
+  const p = pointOf(key);
+  if (!p || noValue(p)) return null;
+  const v = p.value, u = (p.units || "").trim();
+  if (typeof v !== "number") return [words(v), ""];
+  if (/^wh$/i.test(u)) {
+    if (Math.abs(v) >= 1e6) return [(v / 1e6).toFixed(2), "MWh"];
+    return [(v / 1e3).toFixed(Math.abs(v) >= 1e4 ? 1 : 2), "kWh"];
+  }
+  if (/^pct$|^%$/i.test(u)) return [String(Math.round(v * 10) / 10), "%"];
+  if (u === "C") return [v.toFixed(1), "°C"];
+  if (u === "W" || u === "VA" || u === "Var") return [String(Math.round(v)), u === "Var" ? "VAR" : u];
+  return [String(v), u];
+}
+function valueEl(key, colour) {
+  const parts = valueParts(key);
+  const span = el("span", { class: "val" + (colour ? " c-" + colour : ""), title: sourceText(key) });
+  if (!parts) { span.classList.add("none"); span.textContent = "—"; return span; }
+  span.append(parts[0]);
+  if (parts[1]) span.append(el("span", { class: "u" }, parts[1]));
+  return span;
+}
+/** Colour and word for a power, as Modbus Bridge's Power Flow Summary. */
+function flowOf(kind, w) {
+  if (w === null) return [null, "—"];
+  if (kind === "solar") return [w > 0 ? "solar" : null, w > 0 ? "Generating" : "Idle"];
+  if (kind === "home") return [null, "Consuming"];
+  if (kind === "battery") return w > 0 ? ["draw", "Discharging"] : w < 0 ? ["export", "Charging"] : [null, "Standby"];
+  if (kind === "grid") return w > 0 ? ["draw", "Importing"] : w < 0 ? ["export", "Exporting"] : [null, "Neutral"];
+  return [null, ""];
+}
+function stateColour(kind, key) {
+  const p = pointOf(key);
+  if (!p || noValue(p)) return null;
+  const t = words(p.value).toLowerCase();
+  if (kind === "battery-state") return t.includes("discharg") ? "draw" : t.includes("charg") ? "export" : null;
+  if (kind === "grid-state") return t.includes("on grid") || t === "connected" ? "export" : "draw";
+  if (kind === "inverter") return /fault|error|shutting|off/.test(t) ? "bad" : t === "running" ? "export" : null;
+  return null;
+}
+const present = (row) => row.key === null || pointOf(row.key) !== undefined;
+
+function cardBody(card, rows) {
+  if (card.type === "flow") {
+    return el("div", { class: "rows" }, rows.map((r) => {
+      const [colour, word] = flowOf(r.kind, numOf(r.key));
+      return el("div", { class: "row three" }, el("span", { class: "l" }, r.label),
+        valueEl(r.key, colour), el("span", { class: "w" + (colour && r.kind !== "solar" ? " c-" + colour : "") }, word));
+    }));
+  }
+  if (card.type === "pairs") {
+    return el("div", { class: "pairs" }, rows.map((r) =>
+      el("div", { class: "row" }, el("span", { class: "l" }, r.label), valueEl(r.key))));
+  }
+  if (card.type === "list") {
+    return el("div", { class: "rows" }, rows.map((r) =>
+      el("div", { class: "row" },
+        el("span", { class: "l" + (r.strong ? " strong" : "") + (r.sub ? " sub" : "") + (r.tint ? " c-" + r.colour : "") }, r.label),
+        valueEl(r.key, r.tint ? null : r.colour))));
+  }
+  if (card.type === "soc") {
+    const soc = numOf(card.ring);
+    const c = 2 * Math.PI * 44, part = soc === null ? 0 : Math.max(0, Math.min(100, soc)) / 100 * c;
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 110 110");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", soc === null ? "State of charge: no value" : `State of charge ${soc}%`);
+    const circle = (cls, dash) => {
+      const e = document.createElementNS(NS, "circle");
+      for (const [k, v] of Object.entries({ cx: 55, cy: 55, r: 44, fill: "none", "stroke-width": 10, class: cls })) e.setAttribute(k, v);
+      if (dash !== undefined) { e.setAttribute("stroke-dasharray", `${dash} ${c}`); e.setAttribute("stroke-linecap", "round");
+                                e.setAttribute("transform", "rotate(-90 55 55)"); }
+      return e;
+    };
+    const text = (cls, y, t) => { const e = document.createElementNS(NS, "text"); e.setAttribute("x", 55); e.setAttribute("y", y);
+                                  e.setAttribute("text-anchor", "middle"); if (cls) e.setAttribute("class", cls); e.textContent = t; return e; };
+    svg.append(circle("ring-bg"), ...(soc === null ? [] : [circle("ring", part)]), text(null, 60, soc === null ? "—" : String(Math.round(soc))), text("pct", 78, "%"));
+    const wrap = el("div", { title: sourceText(card.ring) }); wrap.append(svg);
+    return el("div", { class: "soc" }, wrap, el("div", { class: "rows" }, rows.map((r) =>
+      el("div", { class: "row" }, el("span", { class: "l" }, r.label), valueEl(r.key)))));
+  }
+  return el("div", { class: "tiles" }, rows.map((r) => {
+    const colour = r.kind && ["battery", "solar", "grid"].includes(r.kind) ? flowOf(r.kind, numOf(r.key))[0]
+      : r.kind ? stateColour(r.kind, r.key) : r.colour === "accent" ? null : r.colour;
+    return el("div", { class: "tile" }, el("div", { class: "card-label" }, r.label), valueEl(r.key, colour));
   }));
+}
+
+function renderDashboard() {
+  if (!points) return [el("p", { class: "small" }, "No readings yet.")];
+  const cards = DASH.map((card) => {
+    const rows = card.rows.filter(present);
+    if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
+    return el("div", { class: "card" + (card.wide ? " wide" : "") },
+      el("div", { class: "card-label" }, card.title), cardBody(card, rows));
+  }).filter(Boolean);
+  if (!cards.length) return [el("p", { class: "small" }, "None of the dashboard's points are on this device. The Explorer tab lists what it has.")];
+  return [el("div", { class: "dash" }, cards)];
+}
+
+/** The top bar's dots, as Modbus Bridge's: grid, solar, load and the battery's state. */
+function renderTop(d) {
+  const dots = [];
+  if (d && d.ready && points) {
+    const grid = pointOf("label.grid_connection_status");
+    if (grid) dots.push(["Grid", noValue(grid) ? "" : stateColour("grid-state", "label.grid_connection_status") === "export" ? "on" : "bad", sourceText("label.grid_connection_status")]);
+    const solar = numOf("label.solar_total_power");
+    if (pointOf("label.solar_total_power")) dots.push(["Solar", solar > 0 ? "on" : "", sourceText("label.solar_total_power")]);
+    const load = numOf("label.home_load_power");
+    if (pointOf("label.home_load_power")) dots.push(["Load", load !== null ? "on" : "", sourceText("label.home_load_power")]);
+    const bat = numOf("label.battery_power_fine");
+    if (pointOf("label.battery_power_fine") && bat !== null) {
+      const [colour, word] = flowOf("battery", bat);
+      dots.push([word, colour || "", sourceText("label.battery_power_fine")]);
+    }
+  }
+  $("dots").replaceChildren(...dots.map(([t, cls, title]) => el("span", { class: "dot " + cls, title }, t)));
+  const [state, why] = d ? stateOf(d) : ["no device", null];
+  const live = state === "live";
+  $("conn").className = "conn " + (live ? "live" : "not-live");
+  $("conn").textContent = live ? "Connected" : state.charAt(0).toUpperCase() + state.slice(1);
+  $("conn").title = why || "";
+}
+
+/** The device bar: which device, where, and its grid and inverter state. */
+function renderDevices() {
+  const sel = $("device-select");
+  sel.classList.toggle("hidden", devices.length < 2);
+  sel.replaceChildren(...devices.map((d) => el("option", { value: d.id }, `${d.id} (${stateOf(d)[0]})`)));
+  if (selected) sel.value = selected;
+  const d = devices.find((x) => x.id === selected);
+  renderTop(d);
+  const box = $("devices");
+  if (!d) { box.replaceChildren(el("span", { class: "small" }, "No device.")); return; }
+  const [state, why] = stateOf(d);
+  const id = d.identity || {};
+  const w = d.where || {};
+  const kv = (k, v) => el("span", null, el("span", { class: "k" }, k), el("span", { class: "v" }, v || "—"));
+  const pill = (label, key, kind) => {
+    const p = pointOf(key);
+    if (!p) return null;
+    const colour = stateColour(kind, key);
+    const cls = colour === "export" ? "ok" : colour === "bad" ? "bad" : colour === "draw" ? "warn" : "";
+    return el("span", null, el("span", { class: "k" }, label),
+      el("span", { class: "pill " + cls, title: sourceText(key) }, noValue(p) ? "—" : words(p.value)));
+  };
+  box.replaceChildren(
+    el("span", null, el("span", { class: "k" }, "Viewing"), el("span", { class: "id" }, d.id), " ",
+       el("span", { class: "state " + state.replace(" ", "-") }, state)),
+    kv("Maker", id.manufacturer), kv("Model", id.model), kv("Serial", id.serial),
+    kv("IP", w.host ? (w.port === 502 ? w.host : `${w.host}:${w.port}`) : null), kv("Unit", w.unit !== undefined ? String(w.unit) : null),
+    kv("FW", id.version),
+    el("span", { class: "pills" }, pill("Grid", "label.grid_connection_status", "grid-state"), pill("Inverter", "701.InvSt", "inverter")),
+    ...(why ? [el("div", { class: "why" }, why)] : []));
 }
 
 function table(headers, rows) {
@@ -521,10 +830,10 @@ function renderSettings() {
 function render() {
   renderDevices();
   for (const b of document.querySelectorAll("nav [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
-  $("filter").classList.toggle("hidden", tab !== "points");
+  $("filter-row").classList.toggle("hidden", tab !== "points");
   // Do not redraw under someone typing a reason: it would take the cursor away.
   if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason"].includes(document.activeElement.id)) return;
-  const parts = tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
+  const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
     : tab === "settings" ? renderSettings() : renderAudit();
   $("panel").replaceChildren(...parts);
 }
@@ -587,7 +896,7 @@ function signOut() {
   token = null; store("del");
   devices = []; detail = points = info = quirks = audit = settings = client = null; lastOk = null; group = "all";
   $("content").classList.add("hidden");
-  $("panel").replaceChildren(); $("devices").replaceChildren();
+  $("panel").replaceChildren(); $("devices").replaceChildren(); $("dots").replaceChildren(); $("conn").textContent = "";
   $("fetched").textContent = "";
   $("token-form").classList.remove("hidden");
   $("forget").classList.add("hidden");
@@ -609,6 +918,10 @@ $("token-form").addEventListener("submit", (e) => {
   if (value) signIn(value);
 });
 $("forget").addEventListener("click", () => { signOut(); signIn(null); });
+$("device-select").addEventListener("change", (e) => {
+  if (e.target.value !== selected) group = "all";
+  selected = e.target.value; detail = points = info = quirks = audit = settings = client = null; reasonText = clientReason = ""; refresh();
+});
 $("filter").addEventListener("input", () => { if (tab === "points") $("panel").replaceChildren(...renderPoints()); });
 for (const b of document.querySelectorAll("nav [data-tab]")) {
   b.addEventListener("click", () => { tab = b.dataset.tab; render(); refresh(); });

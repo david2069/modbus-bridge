@@ -506,6 +506,8 @@ def _summary(service: DeviceService) -> dict[str, Any]:
         "ready": service.ready,
         "interval": service.interval,
     }
+    if service.where is not None:
+        summary["where"] = service.where
     if service.poller is None:
         summary["last_error"] = service.setup_error
     if service.device is not None:

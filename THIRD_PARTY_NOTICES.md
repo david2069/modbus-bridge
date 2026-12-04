@@ -39,3 +39,11 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Commit: `cb91e42205baba3d28cd4a381cf45e1e93b83c3e`
 - Licence: MIT. Copyright (c) 2021 cjne (original ha-sunspec); Copyright (c) 2026 Manuel (ha-sunspec2 fork and rewrite); Copyright (c) 2026 david2069 (FranklinWH register knowledge and control sequences).
 - Where it is used here: `src/modbus_bridge/quirk_sets/franklinwh.json`. Rules R1–R3 (battery state with the resting InvSt values and 50 W band, the home-load choice between 16000 and 15506, the rating fix below 1000 W) and the signed PV powers are restated as rules and constants. No code is copied.
+
+## 6. franklinwh-modbus-bridge (the web page's dashboard)
+
+- Repo: <https://github.com/david2069/franklinwh-modbus-bridge>
+- Paths: `src/franklinwh_bridge/templates/tabs/dashboard.html`, `src/franklinwh_bridge/static/css/design-system.css`, `src/franklinwh_bridge/modbus/poller.py` (the M714 energy counters)
+- Commit: `83fbeed418a48b74a57f2facb4f4a438d4f67299`
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `src/modbus_bridge/ui/index.html`. The dashboard's layout, card names, row names, colours and state words (Generating, Discharging, Importing…) are followed; the markup and code are written anew, without Alpine or Tailwind. The grid power is SunSpec 701.W, as in franklinwh-modbus `src/franklinwh_modbus/controller.py` (commit `20f117eae1bb088796087e7027cdab6e022a8bc7`).

@@ -252,6 +252,8 @@ class DeviceService:
         ``by``, ``since``. While set, nothing is read from or written to the device."""
         self.peers: list[DeviceService] = [self]
         """The devices that share this one's Modbus connection, itself included."""
+        self.where: dict[str, Any] | None = None
+        """Where the device is: ``host``, ``port`` and ``unit``, for the web page."""
         self._wake = asyncio.Event()
         """Set by a resume or restart, so a waiting set-up is tried at once."""
 
