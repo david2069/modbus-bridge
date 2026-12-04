@@ -42,7 +42,7 @@
   .device .who, .device .why { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
   .state { font-weight: 600; }
   .state.live { color: var(--live); } .state.failing, .state.not-ready { color: var(--warn); }
-  .state.refused { color: var(--bad); }
+  .state.refused { color: var(--bad); } .state.paused { color: var(--warn); }
   nav { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
   nav button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
   nav input { margin-left: auto; min-width: 0; flex: 0 1 240px; }
@@ -127,7 +127,7 @@ const API = "/api/v1";
 const KEY = "modbus-bridge-token";
 let token = null, selected = null, tab = "points", timer = null, lastOk = null;
 let devices = [], detail = null, points = null, info = null, quirks = null, audit = null, group = "all";
-let settings = null, saving = false, reasonText = "";
+let settings = null, saving = false, reasonText = "", client = null, untilText = "", clientReason = "";
 let base = 0;
 try { base = localStorage.getItem("modbus-bridge-address-base") === "1" ? 1 : 0; } catch (e) { /* default 0 */ }
 let view = "full";
@@ -187,7 +187,13 @@ async function send(method, path, body) {
   return answer;
 }
 
+function pausedText(p) {
+  return "paused " + (p.until ? "until " + new Date(p.until).toLocaleString() : "until resumed")
+    + (p.reason ? ` (${p.reason})` : "");
+}
+
 function stateOf(d) {
+  if (d.paused) return ["paused", pausedText(d.paused)];
   if (d.refused) return ["refused", d.refused];
   if (!d.ready) return ["not ready", d.last_error || null];
   if (d.last_error) return ["failing", d.last_error];
@@ -225,7 +231,7 @@ function renderDevices() {
       why ? el("div", { class: "why" }, why) : null);
     button.addEventListener("click", () => {
       if (d.id !== selected) group = "all";
-      selected = d.id; detail = points = info = quirks = audit = settings = null; reasonText = ""; refresh();
+      selected = d.id; detail = points = info = quirks = audit = settings = client = null; reasonText = clientReason = ""; refresh();
     });
     return button;
   }));
@@ -420,6 +426,52 @@ function renderAudit() {
       el("td", { class: "small" }, e.reason || ""))))];
 }
 
+/** The Modbus client part of the Settings tab (Q7a): its state, pause, resume, restart. */
+function renderClient() {
+  if (!client) return [];
+  const dev = `/devices/${encodeURIComponent(selected)}/modbus-client`;
+  const off = !settings.can_change || saving;
+  const run = (path, body) => async () => {
+    saving = true; render();
+    try { client = await send("POST", dev + path, { ...body, reason: clientReason.trim() || null }); clientReason = ""; }
+    catch (e) { fail("Modbus client: " + e.message); }
+    saving = false; refresh();
+  };
+  const button = (label, path, body) => {
+    const b = el("button", { type: "button", disabled: off }, label);
+    b.addEventListener("click", run(path, body));
+    return b;
+  };
+  const until = el("input", { type: "datetime-local", id: "pause-until", disabled: off, "aria-label": "Pause until" });
+  until.value = untilText;
+  until.addEventListener("input", () => { untilText = until.value; });
+  const untilButton = el("button", { type: "button", disabled: off }, "Pause until");
+  untilButton.addEventListener("click", () => {
+    if (!untilText) { fail("Modbus client: choose a time to pause until"); return; }
+    run("/pause", { until: new Date(untilText).toISOString() })();
+  });
+  const why = el("input", { type: "text", id: "client-reason", disabled: off,
+    placeholder: "Reason (kept in the control log)", "aria-label": "Reason for the Modbus client action" });
+  why.value = clientReason;
+  why.addEventListener("input", () => { clientReason = why.value; });
+  const paused = client.state === "paused";
+  const others = client.devices.filter((d) => d !== client.device);
+  const out = [
+    el("h3", null, "Modbus client"),
+    el("p", null, el("span", { class: "state " + (paused ? "paused" : "live") },
+      paused ? pausedText(client) : "on"),
+      paused && client.by ? el("span", { class: "small" }, ` — by ${client.by} at ${new Date(client.since).toLocaleString()}`) : null),
+    el("div", { class: "setting" },
+      paused ? button("Resume now", "/resume", {})
+        : [button("Pause for 15 min", "/pause", { minutes: 15 }), button("30 min", "/pause", { minutes: 30 }),
+           button("1 h", "/pause", { minutes: 60 }), until, untilButton],
+      button("Restart", "/restart", {})),
+    el("div", { class: "setting" }, why),
+  ];
+  if (others.length) out.push(el("p", { class: "small" }, "Shares its connection with " + others.join(", ") + ", which pause and resume with it."));
+  return out;
+}
+
 function renderSettings() {
   if (!settings) return [el("p", { class: "small" }, "Loading…")];
   const box = el("input", { type: "checkbox", id: "allow-writes", disabled: !settings.can_change || saving });
@@ -449,6 +501,7 @@ function renderSettings() {
   } else {
     out.push(el("p", { class: "small" }, "Saved here, this takes precedence over --allow-writes. Every change and every write is logged."));
   }
+  out.push(...renderClient());
   out.push(el("h3", null, "Points that may be written"));
   out.push(table(["Point", "Label", "Value", "Allowed", "On this device"],
     settings.writable.map((w) => el("tr", null,
@@ -465,7 +518,7 @@ function render() {
   for (const b of document.querySelectorAll("nav [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   $("filter").classList.toggle("hidden", tab !== "points");
   // Do not redraw under someone typing a reason: it would take the cursor away.
-  if (tab === "settings" && document.activeElement && document.activeElement.id === "allow-writes-reason") return;
+  if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason"].includes(document.activeElement.id)) return;
   const parts = tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
     : tab === "settings" ? renderSettings() : renderAudit();
   $("panel").replaceChildren(...parts);
@@ -495,7 +548,10 @@ async function refresh() {
         try { quirks = await get(`/devices/${dev}/quirks`); }
         catch (e) { if (e.status === 503) quirks = { sets: [], not_matched: [] }; else throw e; }
       }
-      if (tab === "settings" && !saving) settings = await get(`/devices/${dev}/settings`);
+      if (tab === "settings" && !saving) {
+        settings = await get(`/devices/${dev}/settings`);
+        client = await get(`/devices/${dev}/modbus-client`);
+      }
       if (tab === "audit") {
         try { audit = await get(`/devices/${dev}/user-quirks/audit`); }
         catch (e) { if (e.status === 409) audit = { off: true }; else throw e; }
@@ -519,7 +575,7 @@ async function refresh() {
 function signOut() {
   clearTimeout(timer);
   token = null; store("del");
-  devices = []; detail = points = info = quirks = audit = settings = null; lastOk = null; group = "all";
+  devices = []; detail = points = info = quirks = audit = settings = client = null; lastOk = null; group = "all";
   $("content").classList.add("hidden");
   $("panel").replaceChildren(); $("devices").replaceChildren();
   $("fetched").textContent = "";

@@ -169,7 +169,10 @@ async def retry_setup(
     device_id = service.device_id
     tries = 1
     while True:
-        await asyncio.sleep(SETUP_RETRY_SECONDS)
+        await service.wait_retry(SETUP_RETRY_SECONDS)
+        if service.pause is not None and not service.end_pause_if_due():
+            service.setup_error = service.paused_text()  # not tried while paused (Q7a)
+            continue
         tries += 1
         try:
             await service.setup()
@@ -238,13 +241,20 @@ def build(args: argparse.Namespace) -> FastAPI:
     where = {device.id: f"{device.host}:{device.port} unit {device.unit}" for device in devices}
 
     address = {device.id: device.address for device in devices}
+    for service in services.values():
+        # Devices at one address share the connection, so a pause covers them all (Q7a).
+        service.peers = [services[d] for d in services if address[d] == address[service.device_id]]
+        service.load_pause()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         retries: list[asyncio.Task[None]] = []
         try:
             down: dict[tuple[str, int], str] = {}
+            paused = {address[d] for d, service in services.items() if service.pause is not None}
             for (host, port), connection in connections.items():
+                if (host, port) in paused:
+                    continue  # not even connected while paused (Q7a)
                 try:
                     await connection.connect()
                 except NOT_READABLE as err:
@@ -254,6 +264,14 @@ def build(args: argparse.Namespace) -> FastAPI:
             waiting: list[DeviceService] = []
             for device_id, service in services.items():
                 try:
+                    if address[device_id] in paused:
+                        service.setup_error = service.paused_text()
+                        _LOGGER.warning(
+                            "Device %s (%s) is %s: not connected until then",
+                            device_id, where[device_id], service.setup_error,
+                        )  # fmt: skip
+                        waiting.append(service)
+                        continue
                     if address[device_id] in down:
                         service.setup_error = down[address[device_id]]
                     else:

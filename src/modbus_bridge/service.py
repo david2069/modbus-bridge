@@ -184,6 +184,11 @@ def _symbol_names(key: str) -> list[str]:
     return []
 
 
+def utcnow() -> datetime:
+    """Now, with its time zone; one place, so tests can move the clock."""
+    return datetime.now(UTC)
+
+
 class NotReadable(RuntimeError):
     """The device cannot be read on request now; nothing was read."""
 
@@ -242,6 +247,13 @@ class DeviceService:
         self.setup_error: str | None = None
         """Why the last set-up failed, while the device is not ready."""
         self._unsubscribe_lost: Callable[[], None] | None = None
+        self.pause: dict[str, Any] | None = None
+        """The Modbus client's pause (Q7a): ``until`` (ISO time or ``None``), ``reason``,
+        ``by``, ``since``. While set, nothing is read from or written to the device."""
+        self.peers: list[DeviceService] = [self]
+        """The devices that share this one's Modbus connection, itself included."""
+        self._wake = asyncio.Event()
+        """Set by a resume or restart, so a waiting set-up is tried at once."""
 
     @property
     def interval(self) -> float:
@@ -283,6 +295,8 @@ class DeviceService:
         if not 1 <= count <= MAX_BLOCK or not 0 <= address or address + count > 65536:
             raise ValueError("address and count must stay within 0 to 65535, count 1 to 125")
         async with self._poll_lock:
+            if self.pause is not None:
+                raise NotReadable(f"Device {self.device_id!r} is {self.paused_text()}")
             if self.poller is None:
                 raise NotReadable(f"Device {self.device_id!r} is not ready")
             if self.refused is not None:
@@ -347,6 +361,16 @@ class DeviceService:
     async def poll_once(self) -> list[PointState]:
         if self.poller is None:
             raise RuntimeError("service not started")
+        self.end_pause_if_due()
+        if self.pause is not None:
+            # No I/O at all: the points are unavailable, with the reason (rule 8).
+            async with self._poll_lock:
+                changes = self.poller.fail(self.paused_text())
+                removed = list(self.poller.removed)
+            if changes or removed:
+                self.sequence += 1
+                self._publish(self.sequence, changes, removed)
+            return changes
         problem = None
         if self._recheck and self.refused is None:
             # Edit lock first, as an edit takes it before the poll lock.
@@ -720,6 +744,8 @@ class DeviceService:
                 raise WriteRefused(503, f"Device {self.device_id!r} is not ready")
             if self.refused is not None:
                 raise WriteRefused(503, f"Device {self.device_id!r} is refused: {self.refused}")
+            if self.pause is not None:
+                raise WriteRefused(503, f"Device {self.device_id!r} is {self.paused_text()}")
             if slug not in self.implemented.implemented:
                 raise WriteRefused(400, f"{slug} is not implemented on this device")
             async with self._edit_lock, self._poll_lock:
@@ -780,6 +806,149 @@ class DeviceService:
                               "logged: %s", access.log.path, err)  # fmt: skip
             _LOGGER.warning("Write by %s on %s: %s", who, self.device_id, result["detail"])
         return result
+
+    # -- pause, resume and restart the Modbus client (Q7a) --------------------
+
+    def paused_text(self) -> str:
+        pause = self.pause or {}
+        until = f"until {pause.get('until')}" if pause.get("until") else "until resumed"
+        reason = f" ({pause['reason']})" if pause.get("reason") else ""
+        return f"paused {until}{reason}"
+
+    def client_json(self) -> dict[str, Any]:
+        """The state of the device's Modbus client, as #1024's shape."""
+        pause = self.pause or {}
+        return {
+            "device": self.device_id,
+            "state": "paused" if self.pause else "on",
+            "until": pause.get("until"),
+            "reason": pause.get("reason"),
+            "by": pause.get("by"),
+            "since": pause.get("since"),
+            "devices": [peer.device_id for peer in self.peers],
+        }
+
+    def _client_log(self) -> tuple[Any, Any]:
+        access = self.write_access
+        if access.store is None or access.log is None:
+            raise WriteRefused(
+                403, "pause, resume and restart need the bridge started with --settings DIR"
+            )
+        return access.store, access.log
+
+    def _record(self, action: str, who: str, **fields: Any) -> None:
+        """Log first: an action that cannot be logged is not taken."""
+        _, log = self._client_log()
+        try:
+            log.add(who, action, **fields)
+        except OSError as err:
+            raise WriteRefused(500, f"not done: control log {log.path}: {err}") from err
+
+    def _save_pause(self, pause: dict[str, Any] | None) -> None:
+        store, _ = self._client_log()
+        try:
+            store.save_pause(self.device_id, pause)
+        except OSError as err:
+            raise WriteRefused(500, f"not saved: {store.path}: {err}") from err
+
+    def load_pause(self) -> None:
+        """Take the saved pause at start. One that ended while the bridge was stopped
+        is logged as ended."""
+        store = self.write_access.store
+        saved = store.pause(self.device_id) if store is not None else None
+        if saved is None:
+            return
+        self.pause = saved
+        if not self.end_pause_if_due("the pause ended while the bridge was stopped"):
+            _LOGGER.warning("Modbus client of %s is %s, set by %s at %s", self.device_id,
+                            self.paused_text(), saved["by"], saved["since"])  # fmt: skip
+
+    def end_pause_if_due(self, why: str = "the pause ended at its time") -> bool:
+        """End the pause if its time has come; ``True`` if it did."""
+        until = (self.pause or {}).get("until")
+        if until is None or utcnow() < datetime.fromisoformat(until):
+            return False
+        try:
+            self._end_pause(why, "bridge")
+        except WriteRefused as err:
+            _LOGGER.error("Modbus client of %s stays paused: %s", self.device_id, err)
+            return False
+        return True
+
+    def _end_pause(self, why: str, who: str, reason: str | None = None) -> None:
+        self._record("resume", who, why=why, reason=reason, pause=self.pause)
+        self._save_pause(None)
+        self.pause = None
+        self._recheck = self.poller is not None  # check it again before trusting it
+        self._wake.set()
+        _LOGGER.warning("Modbus client of %s resumed by %s: %s", self.device_id, who, why)
+
+    async def _drop_link(self) -> None:
+        async with self._poll_lock:
+            try:
+                await self._unit.disconnect()
+            except ModbusError as err:  # the link is dropped anyway
+                _LOGGER.warning("Closing the link of %s: %s", self.device_id, err)
+
+    async def pause_client(self, until: str | None, reason: str | None, who: str) -> dict[str, Any]:
+        """Pause this connection's devices until ``until`` (``None``: until resumed)."""
+        self._client_log()
+        since = utcnow().isoformat(timespec="seconds")
+        for peer in self.peers:
+            peer._record("pause", who, until=until, reason=reason)
+            pause = {"until": until, "reason": reason, "by": who, "since": since}
+            peer._save_pause(pause)
+            peer.pause = pause
+            _LOGGER.warning("Modbus client of %s %s, by %s", peer.device_id,
+                            peer.paused_text(), who)  # fmt: skip
+        await self._drop_link()
+        for peer in self.peers:
+            if peer.poller is not None:
+                peer._recheck = True
+                await peer.poll_once()  # its points are unavailable now
+        return self.client_json()
+
+    async def resume_client(self, who: str, reason: str | None = None) -> dict[str, Any]:
+        self._client_log()
+        for peer in self.peers:
+            if peer.pause is not None:
+                peer._end_pause("resumed on request", who, reason)
+        for peer in self.peers:
+            if peer.poller is not None:
+                await peer.poll_once()  # reconnects and checks the device again
+        return self.client_json()
+
+    async def restart_client(self, who: str, reason: str | None = None) -> dict[str, Any]:
+        """Close the connection and check the device again at once (set it up if not ready).
+
+        Refused while paused: a pause made to free the device must not end by accident."""
+        self._client_log()
+        paused = [peer for peer in self.peers if peer.pause is not None]
+        if paused:
+            raise WriteRefused(409, f"Device {paused[0].device_id!r} is "
+                                    f"{paused[0].paused_text()}; resume it first")  # fmt: skip
+        for peer in self.peers:
+            peer._record("restart", who, reason=reason)
+        _LOGGER.warning("Modbus client of %s restarted by %s", self.device_id, who)
+        await self._drop_link()
+        for peer in self.peers:
+            if peer.poller is not None:
+                peer._recheck = True
+                await peer.poll_once()
+            else:
+                peer._wake.set()
+        return self.client_json()
+
+    async def wait_retry(self, seconds: float) -> None:
+        """Wait before the next set-up try: ``seconds``, less if a pause ends sooner,
+        or until a resume or restart."""
+        until = (self.pause or {}).get("until")
+        if until is not None:
+            left = (datetime.fromisoformat(until) - utcnow()).total_seconds()
+            seconds = max(0.0, min(seconds, left))
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._wake.wait(), seconds)
+        self._wake.clear()
 
     def start(self) -> None:
         """Poll in the background every ``interval`` seconds."""

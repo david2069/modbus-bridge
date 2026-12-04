@@ -110,6 +110,13 @@ def load_write_set(path: Path | None = None) -> dict[str, Writable]:
     return found
 
 
+def _parses(text: Any) -> bool:
+    try:
+        return isinstance(text, str) and datetime.fromisoformat(text).tzinfo is not None
+    except ValueError:
+        return False
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -146,6 +153,13 @@ class SettingsStore:
                 isinstance(allow, dict) and isinstance(allow.get("value"), bool)
             ):
                 raise WriteSetError(f"{self.path}: device {device_id!r}: allow_writes is not valid")
+            pause = saved.get("modbus_client") if isinstance(saved, dict) else None
+            if pause is not None and not (
+                isinstance(pause, dict)
+                and set(pause) == {"until", "reason", "by", "since"}
+                and (pause["until"] is None or _parses(pause["until"]))
+            ):
+                raise WriteSetError(f"{self.path}: device {device_id!r}: bad modbus_client")
         return data
 
     def allow_writes(self, device_id: str) -> dict[str, Any] | None:
@@ -155,14 +169,28 @@ class SettingsStore:
     def save_allow_writes(
         self, device_id: str, value: bool, who: str, reason: str | None
     ) -> dict[str, Any]:
-        data = self.load()
         saved = {"value": value, "by": who, "time": _now(), "reason": reason}
-        data["devices"].setdefault(device_id, {})["allow_writes"] = saved
+        self._save(device_id, "allow_writes", saved)
+        return saved
+
+    def pause(self, device_id: str) -> dict[str, Any] | None:
+        """The saved pause of the device's Modbus client (Q7a), or ``None``."""
+        return (self.load()["devices"].get(device_id) or {}).get("modbus_client")
+
+    def save_pause(self, device_id: str, pause: dict[str, Any] | None) -> None:
+        self._save(device_id, "modbus_client", pause)
+
+    def _save(self, device_id: str, key: str, value: Any) -> None:
+        data = self.load()
+        saved = data["devices"].setdefault(device_id, {})
+        if value is None:
+            saved.pop(key, None)
+        else:
+            saved[key] = value
         self.folder.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         os.replace(temporary, self.path)
-        return saved
 
 
 class ControlLog:

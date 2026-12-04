@@ -9,10 +9,11 @@
 1. **Reads a SunSpec device over Modbus TCP.** It finds the SunSpec models, works out which points the device really implements, and polls them every 5 seconds.
 2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
 3. **Has a REST API** with a token: devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
-4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; the audit log; and a Settings tab with the "Allow writes" switch.
+4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; the audit log; and a Settings tab with the "Allow writes" switch and the Modbus client's pause, resume and restart.
 5. **Feeds Home Assistant through MQTT Discovery**, inside the bridge with `--mqtt` or as a separate program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
 6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
 7. **Writes a short list of points through the API**, off until you allow them (section 8a): today the active power limit (`704.WMaxLimPct`) and its enable. Every write is checked, read back and logged.
+8. **Pauses its Modbus connection** for a time or until resumed, so another client can use the device, and restarts it (section 8b). The pause survives a restart of the bridge.
 
 **Does not do today:**
 
@@ -20,10 +21,10 @@
 2. **Devices are set at start.** Several devices are listed in a file (section 4); to add or change one, edit the file and restart the bridge. A device that cannot be reached at start is tried again every 30 s while the others are served.
 3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
 4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
-5. **Little editing in the web page.** Its one setting is "Allow writes"; user quirks are added through the API only.
+5. **Little editing in the web page.** Its settings are "Allow writes" and the Modbus client's pause, resume and restart; user quirks are added through the API only.
 6. **No published image and no systemd service.** Docker builds the image on your computer (section 9); without Docker the bridge runs in a terminal and stops when you close it.
 7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
-8. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
+8. **No scheduler, tariffs, alerts or multi-device views,** and no pause from Home Assistant or on a schedule yet (issue #1). They are planned (phase P5 in [docs/design.md](docs/design.md)).
 9. **The API is plain HTTP.** Keep it on `127.0.0.1` (the default), or on a network you trust.
 
 ## 2. What you need
@@ -203,6 +204,21 @@ modbus-bridge run --device-host 192.0.2.10 --token-file ~/.modbus-bridge-token \
 3. **What is refused, with nothing written:** writes off (403); a point not on the list (400); a value outside its range, not a whole step of the device's scale, or an enum name it does not know (422). Values are never clamped or rounded.
 4. **The control log** (`control-<id>.jsonl` in the settings folder) has a line for every write, refusal and change of the switch: when, which token, the value before, asked and after.
 5. **FranklinWH aGate:** writes are sent at SunSpec base 0 (quirk `fwh-w-base0`): the aGate answers a write at 40000+ with the wrong address. On the emulator, as on the aGate it copies, a write of `704.WMaxLimPctEna` is accepted but not kept, so the answer says `confirmed: false`.
+
+## 8b. Pause, resume and restart the Modbus client
+
+A Modbus device such as the FranklinWH aGate may take only one client. Before another program connects to it, pause the bridge's connection instead of stopping the bridge. This also needs `--settings DIR`, because the pause is saved there and every action is logged.
+
+1. **Pause:** on the device's **Settings** tab, **Pause for 15 min**, **30 min**, **1 h**, or **Pause until** a time, with an optional reason. Or `POST /api/v1/devices/{id}/modbus-client/pause` with `{"minutes": 30, "reason": "…"}`, or `{"until": "2026-12-04T21:00:00+11:00", "reason": "…"}`. `{"until": null}` pauses until you resume it.
+2. **While paused:**
+   - the connection is closed, and nothing is read or written;
+   - the points show as unavailable in the API and in Home Assistant, with "paused until … (reason)";
+   - writes are refused (503).
+   - Devices at the same address and port (units behind one gateway) pause with it, and the answer names them.
+3. **Resume:** by itself at the time, within one poll, or with **Resume now** (`…/modbus-client/resume`). The device is checked again before its values are trusted: if another device answers at the address, it is refused.
+4. **Restart:** **Restart** (`…/modbus-client/restart`) closes the connection and checks the device again at once. It is refused (409) while paused, so a pause never ends by accident.
+5. **The whole bridge:** the same under `/api/v1/modbus-client` acts on every device; `GET /api/v1/modbus-client` says the state of each.
+6. **After a restart of the bridge** a pause still holds: the bridge does not connect to that device until the time. Each pause, resume and restart is a line in the control log (`control-<id>.jsonl`), with the token and reason.
 
 ## 9. Docker
 

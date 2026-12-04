@@ -17,6 +17,7 @@ import asyncio
 import hmac
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
+from datetime import datetime, timedelta
 from importlib.resources import files
 from typing import Annotated, Any, Literal
 
@@ -34,6 +35,7 @@ from .service import (
     UserQuirksOff,
     identity_json,
     point_json,
+    utcnow,
 )
 from .sunspec_models import definition
 from .user_quirks import check_kind
@@ -334,6 +336,68 @@ def create_app(
         except WriteRefused as err:
             raise refused(err) from err
 
+    # Pause, resume and restart the Modbus client (Q7a), in #1024's shape: per device,
+    # and for every device at once.
+
+    def one_or_all(device_id: str | None) -> list[DeviceService]:
+        """The services to act on; a pause covers a connection, so each once."""
+        chosen = [get_service(device_id)] if device_id else list(services.values())
+        seen: set[str] = set()
+        out = []
+        for service in chosen:
+            if service.device_id not in seen:
+                out.append(service)
+                seen.update(peer.device_id for peer in service.peers)
+        return out
+
+    async def act(device_id: str | None, call: Any) -> dict[str, Any]:
+        try:
+            done = [await call(service) for service in one_or_all(device_id)]
+        except WriteRefused as err:
+            raise refused(err) from err
+        if device_id:
+            return done[0]
+        return {"devices": [s.client_json() for s in services.values()]}
+
+    def client_paths(base: str, device: bool) -> None:
+        def which(device_id: str | None) -> str | None:
+            return device_id if device else None
+
+        @app.get(base, dependencies=auth)
+        async def client_state(device_id: str | None = None) -> dict[str, Any]:
+            if device:
+                return get_service(device_id or "").client_json()
+            return {"devices": [s.client_json() for s in services.values()]}
+
+        @app.post(f"{base}/pause")
+        async def pause(
+            who: Who, body: Annotated[Any, Body()], device_id: str | None = None
+        ) -> dict[str, Any]:
+            until, reason = pause_body(body)
+            return await act(which(device_id), lambda s: s.pause_client(until, reason, who))
+
+        @app.post(f"{base}/resume")
+        async def resume(
+            who: Who, body: Annotated[Any, Body()] = None, device_id: str | None = None
+        ) -> dict[str, Any]:
+            reason = reason_of(body)
+            return await act(which(device_id), lambda s: s.resume_client(who, reason))
+
+        @app.post(f"{base}/restart")
+        async def restart(
+            who: Who, body: Annotated[Any, Body()] = None, device_id: str | None = None
+        ) -> dict[str, Any]:
+            reason = reason_of(body)
+            paused = [s for s in one_or_all(which(device_id)) if s.client_json()["state"] != "on"]
+            if paused and not device:  # all or none, so none is half done
+                raise HTTPException(
+                    status_code=409, detail=f"{paused[0].device_id!r} is {paused[0].paused_text()}"
+                )
+            return await act(which(device_id), lambda s: s.restart_client(who, reason))
+
+    client_paths(f"{PREFIX}/devices/{{device_id}}/modbus-client", device=True)
+    client_paths(f"{PREFIX}/modbus-client", device=False)
+
     @app.get(f"{PREFIX}/devices/{{device_id}}/events", dependencies=auth)
     async def events(device_id: str) -> StreamingResponse:
         service = get_service(device_id)
@@ -344,6 +408,60 @@ def create_app(
         )
 
     return app
+
+
+#: The longest pause given in minutes: a week.
+MAX_PAUSE_MINUTES = 10080
+
+
+def reason_of(body: Any) -> str | None:
+    if body is None:
+        return None
+    if (
+        not isinstance(body, dict)
+        or not set(body) <= {"reason"}
+        or not isinstance(body.get("reason"), str | None)
+    ):
+        raise HTTPException(status_code=422, detail="body must be {reason?}")
+    return body.get("reason")
+
+
+def pause_body(body: Any) -> tuple[str | None, str | None]:
+    """``until`` as an ISO time with its zone (``None``: until resumed), and the reason."""
+    if (
+        not isinstance(body, dict)
+        or not set(body) <= {"minutes", "until", "reason"}
+        or ("minutes" in body) == ("until" in body)
+        or not isinstance(body.get("reason"), str | None)
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail='body must be {"minutes": N, "reason"?} or {"until": time | null, "reason"?}',
+        )
+    now = utcnow()
+    if "minutes" in body:
+        minutes = body["minutes"]
+        if (
+            isinstance(minutes, bool)
+            or not isinstance(minutes, int | float)
+            or not 1 <= minutes <= MAX_PAUSE_MINUTES
+        ):
+            raise HTTPException(
+                status_code=422, detail=f"minutes must be from 1 to {MAX_PAUSE_MINUTES}"
+            )
+        return (now + timedelta(minutes=minutes)).isoformat(timespec="seconds"), body.get("reason")
+    until = body["until"]
+    if until is None:
+        return None, body.get("reason")
+    try:
+        when = datetime.fromisoformat(until) if isinstance(until, str) else None
+    except ValueError:
+        when = None
+    if when is None or when.tzinfo is None:
+        raise HTTPException(status_code=422, detail="until must be a time with its zone, or null")
+    if when <= now:
+        raise HTTPException(status_code=422, detail="until must be in the future")
+    return when.isoformat(timespec="seconds"), body.get("reason")
 
 
 def model_name(model_id: int) -> str | None:
@@ -369,4 +487,5 @@ def _summary(service: DeviceService) -> dict[str, Any]:
         summary["implemented_source"] = service.implemented.source
         summary["last_error"] = service.poller.last_error
     summary["refused"] = service.refused
+    summary["paused"] = service.pause
     return summary
