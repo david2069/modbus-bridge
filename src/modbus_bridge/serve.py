@@ -48,6 +48,7 @@ from .pics import PicsProfile
 from .quirks import QuirkError, check_off, check_unique, load_sets
 from .service import DeviceService
 from .user_quirks import UserQuirkStore
+from .writes import WriteSetError, load_write_set, resolve_access
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -201,6 +202,7 @@ def build(args: argparse.Namespace) -> FastAPI:
     tokens = [line.strip() for line in args.token_file.read_text().splitlines() if line.strip()]
     devices = from_args(args)
     quirk_sets = load_sets(args.quirks)
+    write_set = load_write_set()
     connections: dict[tuple[str, int], ModbusConnection] = {}
     locks: dict[tuple[str, int], asyncio.Lock] = {}
     services: dict[str, DeviceService] = {}
@@ -229,7 +231,10 @@ def build(args: argparse.Namespace) -> FastAPI:
             quirks_off=quirks_off,
             user_store=user_store,
             poll_lock=locks[device.address],
+            write_set=write_set,
+            write_access=(access := resolve_access(device.id, args.allow_writes, args.settings)),
         )
+        _LOGGER.info("Writes for %s: %s", device.id, access.source)
     where = {device.id: f"{device.host}:{device.port} unit {device.unit}" for device in devices}
 
     address = {device.id: device.address for device in devices}
@@ -315,6 +320,15 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         "--user-quirks", type=Path, metavar="DIR",
         help="directory for the user's own quirks, one file per device (off if not given)",
     )  # fmt: skip
+    parser.add_argument(
+        "--settings", type=Path, metavar="DIR",
+        help="folder for settings saved from the web page and the control log of writes",
+    )  # fmt: skip
+    parser.add_argument(
+        "--allow-writes", action="store_true",
+        help="allow writes to every device (needs --settings); a setting saved on the "
+        "web page takes precedence",
+    )  # fmt: skip
     parser.add_argument("--listen-host", default="127.0.0.1")
     parser.add_argument("--listen-port", type=int, default=8080)
     parser.add_argument("--mqtt", action="store_true",
@@ -326,7 +340,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     try:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
-    except (QuirkError, BrokerError, DevicesError, OSError) as err:
+    except (QuirkError, BrokerError, DevicesError, WriteSetError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 2
     work = None

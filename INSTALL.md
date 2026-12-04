@@ -9,17 +9,18 @@
 1. **Reads a SunSpec device over Modbus TCP.** It finds the SunSpec models, works out which points the device really implements, and polls them every 5 seconds.
 2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
 3. **Has a REST API** with a token: devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
-4. **Has a read-only web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; and the audit log.
+4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; the audit log; and a Settings tab with the "Allow writes" switch.
 5. **Feeds Home Assistant through MQTT Discovery**, inside the bridge with `--mqtt` or as a separate program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
 6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
+7. **Writes a short list of points through the API**, off until you allow them (section 8a): today the active power limit (`704.WMaxLimPct`) and its enable. Every write is checked, read back and logged.
 
 **Does not do today:**
 
-1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
+1. **Few writes, and none from Home Assistant.** Only the points on the write list (section 8a), through the API. No modes, no charge or discharge; Home Assistant controls come later (queue step Q6b).
 2. **Devices are set at start.** Several devices are listed in a file (section 4); to add or change one, edit the file and restart the bridge. A device that cannot be reached at start is tried again every 30 s while the others are served.
 3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
 4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
-5. **No editing in the web page.** User quirks are added through the API only.
+5. **Little editing in the web page.** Its one setting is "Allow writes"; user quirks are added through the API only.
 6. **No published image and no systemd service.** Docker builds the image on your computer (section 9); without Docker the bridge runs in a terminal and stops when you close it.
 7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
 8. **No scheduler, tariffs, alerts or multi-device views.** They are planned (phase P5 in [docs/design.md](docs/design.md)).
@@ -187,6 +188,21 @@ curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8
 | `/devices/{id}/user-quirks` | Your own quirks, and their audit log |
 
 The full list is at <http://127.0.0.1:8080/docs> while the bridge runs.
+
+## 8a. Writes
+
+Writes are off for every device until you allow them. They need a folder for settings and the control log:
+
+```sh
+modbus-bridge run --device-host 192.0.2.10 --token-file ~/.modbus-bridge-token \
+  --quirks src/modbus_bridge/quirk_sets --settings ~/.modbus-bridge-settings
+```
+
+1. **Allow writes:** on the web page, open the device's **Settings** tab and tick **Allow writes**; you can give a reason. Saved there, it takes precedence over `--allow-writes`, which only sets the start value for every device. The start log says, per device, whether writes are on and why.
+2. **Write:** `POST /api/v1/devices/{id}/command` with `{"slug": "704.WMaxLimPct", "value": 50}`. Add `?dry=1` to check without writing. The answer says whether the device reads back the new value (`confirmed`).
+3. **What is refused, with nothing written:** writes off (403); a point not on the list (400); a value outside its range, not a whole step of the device's scale, or an enum name it does not know (422). Values are never clamped or rounded.
+4. **The control log** (`control-<id>.jsonl` in the settings folder) has a line for every write, refusal and change of the switch: when, which token, the value before, asked and after.
+5. **FranklinWH aGate:** writes are sent at SunSpec base 0 (quirk `fwh-w-base0`): the aGate answers a write at 40000+ with the wrong address. On the emulator, as on the aGate it copies, a write of `704.WMaxLimPctEna` is accepted but not kept, so the answer says `confirmed: false`.
 
 ## 9. Docker
 

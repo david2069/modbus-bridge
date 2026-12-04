@@ -30,6 +30,7 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Commit: `028498126d83c58facdd764b923fe644f3446147` (2026-11-03)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/quirk_sets/franklinwh.json`. Register addresses, types, units, evidence notes and the 15507 and 15016 values are restated as data. No code is copied.
+- Also: path `docs/FRANKLINWH_SUNSPEC_QUIRKS.md` ("Firmware difference: the 40000 mirror"), commit `3a6818e1985f72658a66e286c13cf74d247c7dc9` (2026-12-03), and `src/franklinwh_modbus/firmware_quirks.json` (`pdu_40000_write_response_address`). Used for the write quirk `fwh-w-base0` in the same file: the aGate answers a write at 40000+ with the base-0 address. Restated as data; no code is copied.
 
 ## 5. hilman2/ha-sunspec2 (FranklinWH rules)
 

@@ -228,6 +228,7 @@ def test_bad_file_stops_start_up(tmp_path: Path) -> None:
         token_file=tmp_path / "token", pics=None, quirks=[], quirk_off=[],
         device_host="192.0.2.10", device_port=502, timeout=1.0, device_id=None, unit=1,
         interval=5.0, user_quirks=tmp_path / "user", devices=None,
+        settings=None, allow_writes=False,
     )  # fmt: skip
     with pytest.raises(QuirkError, match="missing reason"):
         build(args)

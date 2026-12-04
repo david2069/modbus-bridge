@@ -27,7 +27,9 @@ from .quirks import VERSION as SET_VERSION
 from .quirks import ActiveQuirks, QuirkError, QuirkSet, check_off, check_unique
 from .raw import MAX_BLOCK, TABLES, read_raw
 from .sunspec import DeviceIdentity, SunSpecDevice, discover
+from .sunspec_models import definition
 from .user_quirks import KINDS, SOURCE, AuditLog, UserQuirks, UserQuirkStore, check_kind
+from .writes import Writable, WriteAccess, WriteFailed, WriteRefused, write_point
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -172,6 +174,16 @@ def _layout(device: SunSpecDevice) -> tuple[Any, ...]:
     return device.base_address, tuple((m.model_id, m.address, m.length) for m in device.chain)
 
 
+def _symbol_names(key: str) -> list[str]:
+    """An enum point's option names from its SunSpec definition; none for a number."""
+    model_id, _, name = key.partition(".")
+    found = definition(int(model_id)) if model_id.isdigit() else None
+    for point in (found or {}).get("group", {}).get("points", []):
+        if point["name"] == name:
+            return [symbol["name"] for symbol in point.get("symbols", [])]
+    return []
+
+
 class NotReadable(RuntimeError):
     """The device cannot be read on request now; nothing was read."""
 
@@ -192,8 +204,13 @@ class DeviceService:
         quirks_off: Sequence[str] = (),
         user_store: UserQuirkStore | None = None,
         poll_lock: asyncio.Lock | None = None,
+        write_set: Mapping[str, Writable] | None = None,
+        write_access: WriteAccess | None = None,
     ) -> None:
         self.device_id = device_id
+        self.write_set = dict(write_set or {})
+        """The points that may be written (Q6a)."""
+        self.write_access = write_access or WriteAccess(False, "off (default)")
         self._unit = unit
         self._interval = interval
         self._profile = profile
@@ -629,6 +646,140 @@ class DeviceService:
             "items": self.user.items,
             "off": self.user.off,
         }
+
+    def settings_json(self) -> dict[str, Any]:
+        """The device's write setting and the points that may be written (Q6a)."""
+        access = self.write_access
+        snapshot = self.poller.snapshot if self.poller is not None else {}
+        writable = []
+        for key, item in sorted(self.write_set.items()):
+            state = snapshot.get(key)
+            writable.append({
+                "key": key, "min": item.min, "max": item.max, "source": item.source,
+                "on_device": state is not None and state.writable,
+                **({"label": state.label, "units": state.units,
+                    "value": json_value(state.value)} if state is not None else {}),
+                **({"options": options} if (options := _symbol_names(key)) else {}),
+            })  # fmt: skip
+        return {
+            "device": self.device_id,
+            "allow_writes": access.allowed,
+            "source": access.source,
+            "can_change": access.store is not None,
+            "writable": writable,
+        }
+
+    def set_allow_writes(self, value: bool, who: str, reason: str | None) -> dict[str, Any]:
+        """Change "Allow writes" from the web page or API; logged, then saved."""
+        access = self.write_access
+        if access.store is None or access.log is None:
+            raise WriteRefused(
+                403, "the bridge was started without --settings DIR, so this cannot be changed"
+            )
+        try:
+            access.log.add(who, "allow_writes", before=access.allowed, after=value, reason=reason)
+        except OSError as err:
+            raise WriteRefused(500, f"not changed: control log {access.log.path}: {err}") from err
+        try:
+            saved = access.store.save_allow_writes(self.device_id, value, who, reason)
+        except OSError as err:
+            with contextlib.suppress(OSError):
+                access.log.add(who, "allow_writes not saved", error=str(err))
+            raise WriteRefused(500, f"not changed: {access.store.path}: {err}") from err
+        state = "on" if value else "off"
+        access.allowed = value
+        access.source = f"{state} (settings file, set by {saved['by']} at {saved['time']})"
+        _LOGGER.warning("Writes for %s switched %s by %s: %s", self.device_id, state, who, reason)
+        return self.settings_json()
+
+    async def command(
+        self, slug: Any, value: Any, who: str, *, dry: bool = False
+    ) -> dict[str, Any]:
+        """Write one point on the write list, under the poll lock, and read it back (Q6a).
+
+        Every write and refusal is logged; a write that cannot be logged is not made."""
+        access = self.write_access
+        logged = False
+
+        def log(action: str, **fields: Any) -> None:
+            nonlocal logged
+            assert access.log is not None
+            access.log.add(who, action, slug=slug, **fields)
+            logged = True
+
+        try:
+            if access.log is None:
+                raise WriteRefused(403, "writes need the bridge started with --settings DIR")
+            if not access.allowed:
+                raise WriteRefused(403, f"writes are off for device {self.device_id!r}: "
+                                        f"{access.source}")  # fmt: skip
+            writable = self.write_set.get(slug) if isinstance(slug, str) else None
+            if writable is None:
+                raise WriteRefused(400, f"{slug!r} is not on the list of points to write")
+            if self.poller is None or self.device is None or not self.ready:
+                raise WriteRefused(503, f"Device {self.device_id!r} is not ready")
+            if self.refused is not None:
+                raise WriteRefused(503, f"Device {self.device_id!r} is refused: {self.refused}")
+            if slug not in self.implemented.implemented:
+                raise WriteRefused(400, f"{slug} is not implemented on this device")
+            async with self._edit_lock, self._poll_lock:
+                if self._recheck:
+                    message = (f"Device {self.device_id!r} has not been checked since the "
+                               "link was lost; try again after the next poll")  # fmt: skip
+                    raise WriteRefused(503, message)
+
+                def before_write(before: Any, asked: Any) -> None:
+                    try:
+                        log("write", before=before, asked=asked)
+                    except OSError as err:
+                        assert access.log is not None
+                        raise WriteRefused(500, f"not written: control log {access.log.path}: "
+                                                f"{err}") from err  # fmt: skip
+
+                try:
+                    assert self.quirks is not None
+                    write_quirk = self.quirks.write_base
+                    result = await write_point(self._unit, self.device.chain, writable, value,
+                                               dry=dry, before_write=before_write,
+                                               base_address=self.device.base_address,
+                                               write_quirk=write_quirk)  # fmt: skip
+                    if write_quirk is not None and write_quirk.base != self.device.base_address:
+                        verb = "would be written" if dry else "written"
+                        where = f" ({verb} at base {write_quirk.base}: {write_quirk.id})"
+                        result["detail"] += where
+                except WriteFailed as err:
+                    now = (
+                        f"it now reads {err.after} (it was {err.before})"
+                        if err.read_back
+                        else "it could not be read back, so whether it changed is not known"
+                    )
+                    raise WriteRefused(502, f"the device gave an error for the write: "
+                                            f"{type(err.error).__name__}: {err.error}; "
+                                            f"{now}") from err  # fmt: skip
+                except ModbusError as err:
+                    raise WriteRefused(502, f"nothing was written: the device gave an error "
+                                            f"before the write: {type(err).__name__}: "
+                                            f"{err}") from err  # fmt: skip
+        except WriteRefused as err:
+            if access.log is not None and not dry and err.status != 500:
+                try:
+                    log("refused" if not logged else "failed", asked=value, status=err.status,
+                        error=str(err))  # fmt: skip
+                except OSError as log_err:
+                    _LOGGER.error("Control log %s: %s", access.log.path, log_err)
+            _LOGGER.warning("Write %s=%r for %s by %s not made: %s",
+                            slug, value, self.device_id, who, err)  # fmt: skip
+            raise
+        if not dry:
+            try:
+                log("result", before=result["before"], after=result["after"],
+                    confirmed=result["confirmed"], detail=result["detail"])  # fmt: skip
+            except OSError as err:
+                assert access.log is not None
+                _LOGGER.error("Control log %s: the write was made but its result is not "
+                              "logged: %s", access.log.path, err)  # fmt: skip
+            _LOGGER.warning("Write by %s on %s: %s", who, self.device_id, result["detail"])
+        return result
 
     def start(self) -> None:
         """Poll in the background every ``interval`` seconds."""

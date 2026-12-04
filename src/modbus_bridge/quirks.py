@@ -116,6 +116,31 @@ class Quirk:
 
 
 @dataclass(frozen=True)
+class WriteQuirk:
+    """How a device must be written (Q6a): at another SunSpec base than it is read at."""
+
+    id: str
+    base: int
+    reason: str
+    source: str
+    layer: str
+    set_id: str
+
+    def describe(self) -> dict[str, Any]:
+        return {"id": self.id, "base": self.base, "reason": self.reason, "source": self.source,
+                "layer": self.layer, "set": self.set_id}  # fmt: skip
+
+
+def _write_quirk(data: Any, layer: str, set_id: str, source: str) -> WriteQuirk:
+    _object(data, "write quirk", {"id", "base", "reason"}, {"source"})
+    base = data["base"]
+    if isinstance(base, bool) or not isinstance(base, int) or not 0 <= base <= 65535:
+        raise QuirkError(f"write quirk {data.get('id')!r}: base must be a register address")
+    return WriteQuirk(_id(data["id"], "write quirk id"), base, _text(data["reason"], "reason"),
+                      _text(data.get("source", source), "source"), layer, set_id)  # fmt: skip
+
+
+@dataclass(frozen=True)
 class QuirkSet:
     """One quirk-set file."""
 
@@ -128,11 +153,12 @@ class QuirkSet:
     readings: tuple[RawReading, ...] = ()
     constants: tuple[Constant, ...] = ()
     rules: tuple[Rule, ...] = ()
+    writes: tuple[WriteQuirk, ...] = ()
 
     @property
     def items(self) -> tuple[Any, ...]:
         """Everything in the set that has an id."""
-        return (*self.quirks, *self.readings, *self.constants, *self.rules)
+        return (*self.quirks, *self.readings, *self.constants, *self.rules, *self.writes)
 
     @classmethod
     def load(cls, path: Path) -> QuirkSet:
@@ -147,7 +173,7 @@ class QuirkSet:
     @classmethod
     def from_json(cls, data: Any, path: str = "<data>") -> QuirkSet:
         _object(data, "quirk set", {"format", "version", "id", "layer", "match", "source"},
-                {"quirks", "readings", "constants", "rules", "description"})  # fmt: skip
+                {"quirks", "readings", "constants", "rules", "writes", "description"})  # fmt: skip
         if data["format"] != FORMAT or data["version"] != VERSION:
             raise QuirkError(f"format must be {FORMAT!r} version {VERSION}")
         set_id = _id(data["id"], "set id")
@@ -183,7 +209,8 @@ class QuirkSet:
         loop = find_loop(rules)
         if loop:
             raise QuirkError(f"rules form a loop: {' -> '.join(loop + loop[:1])}")
-        return cls(set_id, layer, match, source, quirks, path, readings, constants, rules)
+        writes = tuple(_write_quirk(w, layer, set_id, source) for w in data.get("writes", []))
+        return cls(set_id, layer, match, source, quirks, path, readings, constants, rules, writes)
 
 
 def _object(data: Any, what: str, required: set[str], optional: set[str]) -> None:
@@ -401,8 +428,21 @@ class ActiveQuirks:
                 reading.id, reading.key, state, reading.table, reading.type, reading.address,
                 reading.reason, reading.source,
             )  # fmt: skip
+        self.all_writes = [w for s in self.sets for w in s.writes]
+        for item in self.all_writes:
+            _LOGGER.info(
+                "Write quirk %s %s: write at SunSpec base %d (%s); source: %s", item.id,
+                "switched off" if item.id in self.disabled else "active", item.base, item.reason,
+                item.source,
+            )  # fmt: skip
         for quirk_set in self.not_matched:
             _LOGGER.info("Quirk set %s does not match this device", quirk_set.id)
+
+    @property
+    def write_base(self) -> WriteQuirk | None:
+        """The write quirk in use: the highest layer's that is not switched off."""
+        active = [w for w in self.all_writes if w.id not in self.disabled]
+        return active[-1] if active else None
 
     def _effect(self, key: str) -> _Effect:
         effect = self._effects.get(key)
@@ -574,6 +614,17 @@ class ActiveQuirks:
                 }
                 for r in self.engine.all_rules
             ],
+            "writes": [
+                {
+                    **w.describe(),
+                    "state": "off"
+                    if w.id in self.disabled
+                    else "active"
+                    if w is self.write_base
+                    else "overridden",
+                }
+                for w in self.all_writes
+            ],  # fmt: skip
             "not_matched": [s.id for s in self.not_matched],
         }
 

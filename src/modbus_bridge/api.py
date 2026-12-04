@@ -1,11 +1,13 @@
 """The REST API (design D7, D9, D12): versioned paths, API tokens, snapshot and events.
 
-There are no writes to devices here (D10). Any holding or input registers can be
-read on request, exactly as the device gives them (design 2b, S5). The user's own
-quirks (design 2b) are created, checked, previewed, removed and switched off here.
-Each change is added to the device's audit log with the token that made it (U5, U8).
+Writes to devices (Q6a, P2W) go through one command endpoint, only for points on
+the write list, only while "Allow writes" is on for the device; each is logged
+and read back. Any holding or input registers can be read on request, exactly as
+the device gives them (design 2b, S5). The user's own quirks (design 2b) are
+created, checked, previewed, removed and switched off here. Each change is added
+to the device's audit log with the token that made it (U5, U8).
 
-A read-only page is served at ``/ui`` (P2U). It holds no data and reads everything
+A page is served at ``/ui`` (P2U). It holds no data and reads everything
 through the token-protected API.
 """
 
@@ -35,6 +37,7 @@ from .service import (
 )
 from .sunspec_models import definition
 from .user_quirks import check_kind
+from .writes import WriteRefused
 
 PREFIX = "/api/v1"
 #: Seconds between keep-alive comments on an idle event stream.
@@ -294,6 +297,42 @@ def create_app(
     ) -> dict[str, Any]:
         warnings = await edit(ready(device_id).switch_off(item_id, False, who, reason))
         return {"id": item_id, "off": False, "warnings": warnings}
+
+    def refused(err: WriteRefused) -> HTTPException:
+        return HTTPException(status_code=err.status, detail=str(err))
+
+    @app.get(f"{PREFIX}/devices/{{device_id}}/settings", dependencies=auth)
+    async def settings(device_id: str) -> dict[str, Any]:
+        return get_service(device_id).settings_json()
+
+    @app.put(f"{PREFIX}/devices/{{device_id}}/settings/allow_writes")
+    async def allow_writes(
+        device_id: str, who: Who, body: Annotated[Any, Body()]
+    ) -> dict[str, Any]:
+        service = get_service(device_id)
+        if (
+            not isinstance(body, dict)
+            or not set(body) <= {"value", "reason"}
+            or not isinstance(body.get("value"), bool)
+            or not isinstance(body.get("reason"), str | None)
+        ):
+            raise HTTPException(status_code=422, detail="body must be {value: true|false, reason?}")
+        try:
+            return service.set_allow_writes(body["value"], who, body.get("reason"))
+        except WriteRefused as err:
+            raise refused(err) from err
+
+    @app.post(f"{PREFIX}/devices/{{device_id}}/command")
+    async def command(
+        device_id: str, who: Who, body: Annotated[Any, Body()], dry: bool = False
+    ) -> dict[str, Any]:
+        service = get_service(device_id)
+        if not isinstance(body, dict) or set(body) != {"slug", "value"}:
+            raise HTTPException(status_code=422, detail="body must be {slug, value}")
+        try:
+            return await service.command(body["slug"], body["value"], who, dry=dry)
+        except WriteRefused as err:
+            raise refused(err) from err
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/events", dependencies=auth)
     async def events(device_id: str) -> StreamingResponse:

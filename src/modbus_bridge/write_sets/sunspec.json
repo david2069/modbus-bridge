@@ -1,0 +1,11 @@
+{
+  "format": "modbus-bridge/write-set",
+  "version": 1,
+  "source": "SunSpec Information Model, model 704 (DER AC controls); queue step Q6a",
+  "points": [
+    {"key": "704.WMaxLimPct", "min": 0, "max": 100,
+     "source": "SunSpec model 704 WMaxLimPct: limit maximum active power, percent of WMax, so 0 to 100"},
+    {"key": "704.WMaxLimPctEna",
+     "source": "SunSpec model 704 WMaxLimPctEna: enables the WMaxLimPct limit; enum DISABLED/ENABLED"}
+  ]
+}

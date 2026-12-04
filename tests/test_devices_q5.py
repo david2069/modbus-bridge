@@ -119,7 +119,8 @@ class FakeConnection:
 def build_args(tmp_path: Path, devices) -> argparse.Namespace:
     return argparse.Namespace(
         token_file=token_file(tmp_path), quirks=[], quirk_off=[], timeout=1.0, interval=5.0,
-        user_quirks=None, **vars(options(devices=devices_file(tmp_path, devices))),
+        user_quirks=None, settings=None, allow_writes=False,
+        **vars(options(devices=devices_file(tmp_path, devices))),
     )  # fmt: skip
 
 

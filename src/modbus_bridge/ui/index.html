@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>modbus-bridge</title>
-<!-- Read-only page (design P2U). It holds no data: everything comes from the
-     token-protected API. Nothing is loaded from outside the bridge. -->
+<!-- The bridge's page (design P2U). It holds no data: everything comes from the
+     token-protected API. Nothing is loaded from outside the bridge. Its one
+     control is the Settings tab's "Allow writes" switch (Q6a). -->
 <style>
   :root {
     --bg: #fafaf9; --fg: #1c1917; --muted: #6b6560; --line: #e2dfdb; --panel: #ffffff;
@@ -81,6 +82,9 @@
   .tools button { padding: 3px 8px; font-size: 12.5px; }
   .tools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   .note { color: var(--warn); }
+  .setting { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0 4px; }
+  .setting label { font-weight: 600; }
+  .setting input[type="text"] { flex: 1 1 220px; min-width: 0; }
   td.nowrap { white-space: nowrap; }
   /* Table text wraps at spaces only; a word too long makes its column wider, never split. */
   .wrap td, .wrap th { overflow-wrap: normal; word-break: normal; padding-left: 7px; padding-right: 7px; }
@@ -111,6 +115,7 @@
       <button type="button" role="tab" data-tab="points" aria-selected="true">Points</button>
       <button type="button" role="tab" data-tab="quirks" aria-selected="false">Quirks</button>
       <button type="button" role="tab" data-tab="audit" aria-selected="false">Audit log</button>
+      <button type="button" role="tab" data-tab="settings" aria-selected="false">Settings</button>
       <input id="filter" type="search" placeholder="Filter models or points" aria-label="Filter models or points">
     </nav>
     <section id="panel"></section>
@@ -122,6 +127,7 @@ const API = "/api/v1";
 const KEY = "modbus-bridge-token";
 let token = null, selected = null, tab = "points", timer = null, lastOk = null;
 let devices = [], detail = null, points = null, info = null, quirks = null, audit = null, group = "all";
+let settings = null, saving = false, reasonText = "";
 let base = 0;
 try { base = localStorage.getItem("modbus-bridge-address-base") === "1" ? 1 : 0; } catch (e) { /* default 0 */ }
 let view = "full";
@@ -167,6 +173,20 @@ async function get(path) {
   return body;
 }
 
+async function send(method, path, body) {
+  const res = await fetch(API + path, {
+    method, cache: "no-store", body: JSON.stringify(body),
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+  });
+  let answer = null;
+  try { answer = await res.json(); } catch (e) { /* no JSON body */ }
+  if (!res.ok) {
+    const detail = answer && answer.detail ? answer.detail : res.statusText;
+    throw new ApiError(res.status, `${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+  }
+  return answer;
+}
+
 function stateOf(d) {
   if (d.refused) return ["refused", d.refused];
   if (!d.ready) return ["not ready", d.last_error || null];
@@ -205,7 +225,7 @@ function renderDevices() {
       why ? el("div", { class: "why" }, why) : null);
     button.addEventListener("click", () => {
       if (d.id !== selected) group = "all";
-      selected = d.id; detail = points = info = quirks = audit = null; refresh();
+      selected = d.id; detail = points = info = quirks = audit = settings = null; reasonText = ""; refresh();
     });
     return button;
   }));
@@ -375,7 +395,8 @@ function renderQuirks() {
   for (const [name, title, cols] of [["quirks", "Quirks", ["point", "layer"]],
                                      ["readings", "Raw readings", ["point", "address"]],
                                      ["rules", "Rules", ["point", "label"]],
-                                     ["constants", "Constants", ["name", "value"]]]) {
+                                     ["constants", "Constants", ["name", "value"]],
+                                     ["writes", "Write quirks", ["base", "layer"]]]) {
     const items = quirks[name] || [];
     if (!items.length) continue;
     out.push(el("h2", null, `${title} (${items.length})`),
@@ -399,11 +420,54 @@ function renderAudit() {
       el("td", { class: "small" }, e.reason || ""))))];
 }
 
+function renderSettings() {
+  if (!settings) return [el("p", { class: "small" }, "Loading…")];
+  const box = el("input", { type: "checkbox", id: "allow-writes", disabled: !settings.can_change || saving });
+  box.checked = settings.allow_writes;
+  const reason = el("input", { type: "text", id: "allow-writes-reason", placeholder: "Reason (kept in the control log)",
+                               disabled: !settings.can_change || saving, "aria-label": "Reason" });
+  reason.value = reasonText;  // the page is redrawn at every refresh; keep what was typed
+  reason.addEventListener("input", () => { reasonText = reason.value; });
+  box.addEventListener("change", async () => {
+    const value = box.checked;
+    saving = true; render();
+    try {
+      settings = await send("PUT", `/devices/${encodeURIComponent(selected)}/settings/allow_writes`,
+                            { value, reason: reasonText.trim() || null });
+      reasonText = "";
+    } catch (e) {
+      fail("Allow writes not changed: " + e.message);
+    }
+    saving = false; render();
+  });
+  const out = [
+    el("div", { class: "setting" }, box, el("label", { for: "allow-writes" }, "Allow writes"), reason),
+    el("p", { class: "small" }, "Now " + settings.source + "."),
+  ];
+  if (!settings.can_change) {
+    out.push(el("p", { class: "note" }, "To change this here, start the bridge with --settings DIR."));
+  } else {
+    out.push(el("p", { class: "small" }, "Saved here, this takes precedence over --allow-writes. Every change and every write is logged."));
+  }
+  out.push(el("h3", null, "Points that may be written"));
+  out.push(table(["Point", "Label", "Value", "Allowed", "On this device"],
+    settings.writable.map((w) => el("tr", null,
+      el("td", { class: "mono" }, w.key), el("td", null, w.label || ""),
+      el("td", { class: "num" }, w.value === undefined || w.value === null ? "—"
+        : typeof w.value === "object" ? (w.value.name || w.value.value) : `${w.value}${w.units ? " " + w.units : ""}`),
+      el("td", { class: "small" }, w.options ? w.options.join(", ") : rangeText(w.min, w.max)),
+      el("td", null, w.on_device ? "yes" : "no")))));
+  return out;
+}
+
 function render() {
   renderDevices();
   for (const b of document.querySelectorAll("nav [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
   $("filter").classList.toggle("hidden", tab !== "points");
-  const parts = tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks() : renderAudit();
+  // Do not redraw under someone typing a reason: it would take the cursor away.
+  if (tab === "settings" && document.activeElement && document.activeElement.id === "allow-writes-reason") return;
+  const parts = tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
+    : tab === "settings" ? renderSettings() : renderAudit();
   $("panel").replaceChildren(...parts);
 }
 
@@ -431,6 +495,7 @@ async function refresh() {
         try { quirks = await get(`/devices/${dev}/quirks`); }
         catch (e) { if (e.status === 503) quirks = { sets: [], not_matched: [] }; else throw e; }
       }
+      if (tab === "settings" && !saving) settings = await get(`/devices/${dev}/settings`);
       if (tab === "audit") {
         try { audit = await get(`/devices/${dev}/user-quirks/audit`); }
         catch (e) { if (e.status === 409) audit = { off: true }; else throw e; }
@@ -454,7 +519,7 @@ async function refresh() {
 function signOut() {
   clearTimeout(timer);
   token = null; store("del");
-  devices = []; detail = points = info = quirks = audit = null; lastOk = null; group = "all";
+  devices = []; detail = points = info = quirks = audit = settings = null; lastOk = null; group = "all";
   $("content").classList.add("hidden");
   $("panel").replaceChildren(); $("devices").replaceChildren();
   $("fetched").textContent = "";
