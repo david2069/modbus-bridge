@@ -6,9 +6,57 @@ A bridge for Modbus TCP energy devices: batteries, and solar and hybrid inverter
 - It applies each maker's, model's and firmware's **quirks as data**.
 - It publishes the results for Home Assistant and other consumers.
 
-**Status (2026-12-01):** early and read-only; tested against an emulator only. See [INSTALL.md](INSTALL.md) for how to install it and what it does and does not do today, and [docs/design.md](docs/design.md) for the design.
+**[Install guide](INSTALL.md)** · [Design](docs/design.md)
+
+**Status (2026-12-04):** early; tested against an emulator only. It reads SunSpec devices, several in one bridge, and feeds Home Assistant through MQTT. When you allow it, it writes a short list of points through its API. It can pause its Modbus connection so another client can use the device. There are no Home Assistant controls yet. [INSTALL.md](INSTALL.md) says what it does and does not do today.
 
 **Scope:** the simple, common site. That means one battery system, perhaps with AC or DC solar.
+
+## Quick start
+
+You need:
+
+1. Python 3.12 or newer.
+2. A Modbus TCP device that speaks SunSpec, with its address, port (usually 502) and unit id (usually 1).
+3. No other Modbus client on that device while the bridge runs.
+
+Install:
+
+```sh
+python3.12 -m venv ~/modbus-bridge-venv
+~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
+```
+
+Make an API token:
+
+```sh
+~/modbus-bridge-venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.modbus-bridge-token
+chmod 600 ~/.modbus-bridge-token
+```
+
+Run it. Replace `192.0.2.10` with your device's address:
+
+```sh
+PKG=$(~/modbus-bridge-venv/bin/python -c "import modbus_bridge, os; print(os.path.dirname(modbus_bridge.__file__))")
+~/modbus-bridge-venv/bin/modbus-bridge run \
+  --device-host 192.0.2.10 --device-port 502 --unit 1 \
+  --token-file ~/.modbus-bridge-token \
+  --quirks "$PKG/quirk_sets"
+```
+
+For a FranklinWH aGate, also add `--pics "$PKG/pics_profiles/SM-000028.json"`.
+
+Open <http://127.0.0.1:8080/ui> and paste the token from `~/.modbus-bridge-token`.
+
+**No device?** The FranklinWH gateway emulator acts as an aGate on your own computer: see [INSTALL.md, section 7](INSTALL.md#7-try-it-without-a-device).
+
+**Everything else is in [INSTALL.md](INSTALL.md):**
+- Home Assistant through MQTT (section 6);
+- several devices (section 4);
+- the API (section 8);
+- writes (section 8a);
+- pausing the Modbus connection (section 8b);
+- Docker (section 9).
 
 ## Credits
 
