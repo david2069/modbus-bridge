@@ -289,8 +289,9 @@ async def run(
     """Publish until cancelled. ``connect``, ``transport`` and ``broker`` are for tests."""
     broker = await resolve(args) if broker is None else broker
     _LOGGER.info("MQTT broker: %s", broker.describe())
-    token = read_token(args.token_file)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {}
+    if args.token_file is not None:  # not needed with the bridge's Security off
+        headers["Authorization"] = f"Bearer {read_token(args.token_file)}"
     timeout = httpx.Timeout(10.0, read=READ_TIMEOUT)
     async with httpx.AsyncClient(headers=headers, timeout=timeout, transport=transport) as http:
         told = False
@@ -430,7 +431,8 @@ def configure_logging(level: str) -> None:
 def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     parser.add_argument("--api-url", required=True)
-    parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument("--token-file", type=Path,
+                        help="the API token; needed when the bridge has Security on")  # fmt: skip
     parser.add_argument("--device-id", required=True, action="append",
                         help="the device to publish (repeat for several)")  # fmt: skip
     add_broker_options(parser)

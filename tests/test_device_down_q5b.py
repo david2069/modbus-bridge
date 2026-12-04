@@ -71,7 +71,7 @@ def bridge(tmp_path: Path, monkeypatch, outcomes: dict[str, list]):
     monkeypatch.setattr(serve, "SETUP_RETRY_SECONDS", 0.01)
     found: dict = {}
 
-    def create_app(services, tokens, lifespan):
+    def create_app(services, tokens, lifespan, security=None):
         found.update(services=services, lifespan=lifespan)
 
     monkeypatch.setattr(serve, "create_app", create_app)

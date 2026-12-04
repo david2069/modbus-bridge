@@ -23,7 +23,7 @@ There is no Home Assistant add-on yet.
 
 1. **Reads a SunSpec device over Modbus TCP.** It finds the SunSpec models, works out which points the device really implements, and polls them every 5 seconds.
 2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
-3. **Has a REST API** with a token: devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
+3. **Has a REST API,** open on your own networks or with a token ([Security](#security)): devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
 4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; the audit log; and a Settings tab with the "Allow writes" switch and the Modbus client's pause, resume and restart.
 5. **Feeds Home Assistant through MQTT Discovery**, inside the bridge with `--mqtt` or as a separate program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
 6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
@@ -140,13 +140,6 @@ python3.12 -m venv ~/modbus-bridge-venv
 ~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
 ```
 
-Make an API token. Every API call and the web page need it. It is read from a file, so it does not show in the process list:
-
-```sh
-~/modbus-bridge-venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.modbus-bridge-token
-chmod 600 ~/.modbus-bridge-token
-```
-
 ### Run the bridge
 
 The quirk sets and the PICS profile are installed with the package. This finds them:
@@ -160,7 +153,6 @@ Start the bridge. Replace `192.0.2.10` with your device's address:
 ```sh
 ~/modbus-bridge-venv/bin/modbus-bridge run \
   --device-host 192.0.2.10 --device-port 502 --unit 1 \
-  --token-file ~/.modbus-bridge-token \
   --quirks "$PKG/quirk_sets"
 ```
 
@@ -202,6 +194,30 @@ Each device needs an `id` (letters, digits, `_` and `-`) and a `host`; `port` is
 
 **A device that is down at start.** The bridge starts anyway and serves the devices it can read. The log names the one it cannot read, and the API shows it with `"ready": false` and `last_error`. It is tried again every 30 s for as long as the bridge runs, and served as soon as it answers; with `--mqtt` it then appears in Home Assistant. If it turns out to report the same serial as a device already served, it is refused on its own (the API's `refused` says why) and the others carry on. This applies to a single device too: the bridge keeps running and waits for it.
 
+## Security
+
+As in the Direct Connect bridge, a **Security** switch decides whether the API and the web page ask for a sign-in. Here it is off by default, because the bridge is for testing (owner, 2026-12-05); Direct Connect's is on by default.
+
+| | Security off (default) | Security on |
+|---|---|---|
+| Sign-in | None | The API token, from `--token-file` |
+| Who can connect | Only the trusted networks: this computer and the private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, fc00::/7, fe80::/10, ::1). Others get 403, logged once per address per 10 minutes. | Anyone who has the token |
+| How to set it | Nothing to do | `SECURITY=on` in the environment, or `--security on`, which wins over `SECURITY` |
+
+**With Security off, anyone on a trusted network can use the bridge, writes and pause included.** Writes still need `--settings` and **Allow writes** switched on for the device ([Writes](docs/guide/writes.md)). The bridge listens on `127.0.0.1` unless you give `--listen-host`, so by default only this computer can reach it.
+
+To turn it on, make a token and give it to the bridge:
+
+```sh
+~/modbus-bridge-venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.modbus-bridge-token
+chmod 600 ~/.modbus-bridge-token
+~/modbus-bridge-venv/bin/modbus-bridge run --security on --token-file ~/.modbus-bridge-token …
+```
+
+The token is read from a file, so it does not show in the process list. The web page then asks for it, and keeps it for the browser tab only. API calls send it as `Authorization: Bearer <token>`. The start log says which applies, for example `Security: off (default): no sign-in; …`.
+
+Docker Compose sets `SECURITY: "on"`, because its container listens on every interface; its token is `data/bridge/token` ([route 1](#1-docker-compose)).
+
 ## Try it without a device
 
 The FranklinWH gateway emulator behaves like an aGate on your own computer:
@@ -218,7 +234,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 1. [The web page](docs/guide/web-page.md): the points, the quirks, the audit log and the settings.
 2. [Home Assistant](docs/guide/home-assistant.md): publish the device through MQTT.
-3. [The API](docs/guide/api.md): the REST paths and the token.
+3. [The API](docs/guide/api.md): the REST paths.
 4. [Writes](docs/guide/writes.md): allow writes and write a point.
 5. [Pause, resume and restart](docs/guide/pause.md): free the device for another Modbus client.
 
@@ -232,7 +248,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
   ```
 
   `--force-reinstall` is needed because `main` keeps the version number 0.0.1. Then start the bridge again.
-- **What is kept:** the token file, the settings folder (`--settings`, with the "Allow writes" switches, pauses and control logs) and the user-quirks folder (`--user-quirks`). They are plain files outside the package; nothing has to be migrated.
+- **What is kept:** the token file (if you made one), the settings folder (`--settings`, with the "Allow writes" switches, pauses and control logs) and the user-quirks folder (`--user-quirks`). They are plain files outside the package; nothing has to be migrated.
 
 ## Uninstalling
 
@@ -241,7 +257,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
    - with an MQTT client, publish an empty retained message to each topic under `homeassistant/sensor/` whose name starts with `modbus_bridge_`, and clear the topics under `modbus_bridge/` (these are the default names; with `--mqtt-prefix`, use yours);
    - then delete the device in Home Assistant under **Settings → Devices & services → MQTT**.
 3. **Python:** delete the venv (`~/modbus-bridge-venv`). **Docker Compose:** `docker compose down -v`, then delete the folder, and the image `modbus-bridge:local` if you like.
-4. Delete the token file, and the settings and user-quirks folders if you made them. The control logs are in the settings folder; keep a copy if you need the record.
+4. Delete the token file if you made one, and the settings and user-quirks folders if you made them. The control logs are in the settings folder; keep a copy if you need the record.
 
 ## Troubleshooting
 
@@ -255,7 +271,9 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 **Writes or pause are refused with 403.** Both need the bridge started with `--settings DIR`, and writes need **Allow writes** on the device's **Settings** tab. The Docker Compose file does not have `--settings` yet; add `- --settings=/data/settings` to the `command` list.
 
-**The web page asks for the token again.** It keeps the token for the browser tab only. Paste it again from the token file.
+**The web page asks for a token.** The bridge has Security on ([Security](#security)). Paste the token from the token file; the page keeps it for the browser tab only.
+
+**"Not a trusted network" (403).** Security is off, and the address you connect from is not a private one. Connect from this computer or your own network, or turn Security on.
 
 **"Address already in use" at start.** Another program has the port. Pick another with `--listen-port`.
 
@@ -265,7 +283,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 |---|---|
 | Web page | `http://127.0.0.1:8080/` or `/ui` (`--listen-host`, `--listen-port`) |
 | REST API | `/api/v1/…`; the full list at `/docs` while the bridge runs ([The API](docs/guide/api.md)) |
-| API token | `~/.modbus-bridge-token` (`--token-file`); `data/bridge/token` in Docker Compose |
+| API token | Only with Security on: the file given with `--token-file`; `data/bridge/token` in Docker Compose |
 | Settings and control logs | The folder given with `--settings`: `settings.json` and `control-<id>.jsonl` |
 | Your own quirks | The folder given with `--user-quirks` |
 | Shipped quirk sets and PICS profiles | In the package: `$PKG/quirk_sets` and `$PKG/pics_profiles` ([route 2](#2-python)); `/app/quirk_sets` and `/app/pics_profiles` in Docker |

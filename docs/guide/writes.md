@@ -5,7 +5,7 @@ Part of the [install guide](../../INSTALL.md).
 Writes are off for every device until you allow them. They need a folder for settings and the control log:
 
 ```sh
-modbus-bridge run --device-host 192.0.2.10 --token-file ~/.modbus-bridge-token \
+modbus-bridge run --device-host 192.0.2.10 \
   --quirks "$PKG/quirk_sets" --settings ~/.modbus-bridge-settings
 ```
 

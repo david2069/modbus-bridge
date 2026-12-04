@@ -46,6 +46,8 @@ from .devices import DevicesError, from_args
 from .mqtt_broker import Broker, BrokerError, resolve
 from .pics import PicsProfile
 from .quirks import QuirkError, check_off, check_unique, load_sets
+from .security import CHOICES, SecurityError
+from .security import resolve as resolve_security
 from .service import DeviceService
 from .user_quirks import UserQuirkStore
 from .writes import WriteSetError, load_write_set, resolve_access
@@ -123,7 +125,8 @@ async def check_mqtt(args: argparse.Namespace) -> Broker | None:
             raise BrokerError("The MQTT options need --mqtt")
         return None
     broker = await resolve(args)
-    mqtt.read_token(args.token_file)
+    if args.token_file is not None:
+        mqtt.read_token(args.token_file)
     return broker
 
 
@@ -209,8 +212,19 @@ def _why(err: BaseException) -> str:
     return text
 
 
+def read_tokens(path: Path | None) -> list[str]:
+    if path is None:
+        return []
+    tokens = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+    if not tokens:
+        raise OSError(f"The token file {path} is empty")
+    return tokens
+
+
 def build(args: argparse.Namespace) -> FastAPI:
-    tokens = [line.strip() for line in args.token_file.read_text().splitlines() if line.strip()]
+    tokens = read_tokens(args.token_file)
+    security = resolve_security(getattr(args, "security", None), tokens)
+    _LOGGER.info("%s", security.describe())
     devices = from_args(args)
     quirk_sets = load_sets(args.quirks)
     write_set = load_write_set()
@@ -316,7 +330,7 @@ def build(args: argparse.Namespace) -> FastAPI:
             for connection in connections.values():
                 await connection.close()
 
-    return create_app(services, tokens, lifespan=lifespan)
+    return create_app(services, tokens, lifespan=lifespan, security=security)
 
 
 DEFAULT_PREFIX = "modbus_bridge"
@@ -333,7 +347,15 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=5.0, help="Modbus request timeout")
     parser.add_argument("--pics", type=Path, help="a PICS profile from scripts/convert_pics.py")
     parser.add_argument("--interval", type=float, default=5.0, help="seconds between polls")
-    parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument(
+        "--token-file", type=Path,
+        help="API tokens, one per line; needed with Security on",
+    )  # fmt: skip
+    parser.add_argument(
+        "--security", choices=CHOICES,
+        help="on: the API token is needed; off (default): no sign-in, trusted networks "
+        "only. Wins over SECURITY in the environment",
+    )  # fmt: skip
     parser.add_argument(
         "--quirks", type=Path, action="append", default=[],
         help="a quirk-set file, or a directory of them (repeatable)",
@@ -367,7 +389,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     try:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
-    except (QuirkError, BrokerError, DevicesError, WriteSetError, OSError) as err:
+    except (QuirkError, BrokerError, DevicesError, WriteSetError, SecurityError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 2
     work = None

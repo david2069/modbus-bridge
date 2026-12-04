@@ -36,26 +36,18 @@ python3.12 -m venv ~/modbus-bridge-venv
 ~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
 ```
 
-Make an API token:
-
-```sh
-~/modbus-bridge-venv/bin/python -c "import secrets; print(secrets.token_urlsafe(32))" > ~/.modbus-bridge-token
-chmod 600 ~/.modbus-bridge-token
-```
-
 Run it. Replace `192.0.2.10` with your device's address:
 
 ```sh
 PKG=$(~/modbus-bridge-venv/bin/python -c "import modbus_bridge, os; print(os.path.dirname(modbus_bridge.__file__))")
 ~/modbus-bridge-venv/bin/modbus-bridge run \
   --device-host 192.0.2.10 --device-port 502 --unit 1 \
-  --token-file ~/.modbus-bridge-token \
   --quirks "$PKG/quirk_sets"
 ```
 
 For a FranklinWH aGate, also add `--pics "$PKG/pics_profiles/SM-000028.json"`.
 
-When the log says `Web page: http://127.0.0.1:8080/ui`, open <http://127.0.0.1:8080/> and paste the token from `~/.modbus-bridge-token`.
+When the log says `Web page: http://127.0.0.1:8080/ui`, open <http://127.0.0.1:8080/>. There is no sign-in: Security is off by default, and only your own computer and private networks can connect ([Security](INSTALL.md#security)).
 
 **No device?** The FranklinWH gateway emulator acts as an aGate on your own computer: see [Try it without a device](INSTALL.md#try-it-without-a-device).
 

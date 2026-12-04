@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>modbus-bridge</title>
 <!-- The bridge's page (design P2U). It holds no data: everything comes from the
-     token-protected API. Nothing is loaded from outside the bridge. Its one
-     control is the Settings tab's "Allow writes" switch (Q6a). -->
+     API. With Security off (the default) it opens straight away; with Security on
+     the API answers 401 and the page asks for the token. Nothing is loaded from
+     outside the bridge. -->
 <style>
   :root {
     --bg: #fafaf9; --fg: #1c1917; --muted: #6b6560; --line: #e2dfdb; --panel: #ffffff;
@@ -103,7 +104,8 @@
 </header>
 <main>
   <div id="error" class="banner hidden" role="alert"></div>
-  <form class="token" id="token-form">
+  <form class="token hidden" id="token-form">
+    <span class="small">This bridge has Security on.</span>
     <label for="token">API token</label>
     <input id="token" type="password" autocomplete="off" required>
     <button type="submit">Show</button>
@@ -162,8 +164,11 @@ class ApiError extends Error {
   constructor(status, detail) { super(detail); this.status = status; }
 }
 
+/** The token header, only once a token was given (Security on). */
+function auth() { return token ? { Authorization: "Bearer " + token } : {}; }
+
 async function get(path) {
-  const res = await fetch(API + path, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+  const res = await fetch(API + path, { headers: auth(), cache: "no-store" });
   let body = null;
   try { body = await res.json(); } catch (e) { /* no JSON body */ }
   if (!res.ok) {
@@ -176,7 +181,7 @@ async function get(path) {
 async function send(method, path, body) {
   const res = await fetch(API + path, {
     method, cache: "no-store", body: JSON.stringify(body),
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    headers: { ...auth(), "Content-Type": "application/json" },
   });
   let answer = null;
   try { answer = await res.json(); } catch (e) { /* no JSON body */ }
@@ -564,7 +569,12 @@ async function refresh() {
     $("content").classList.remove("hidden");
     render();
   } catch (e) {
-    if (e.status === 401) { signOut(); fail("The API refused the token (" + e.message + ")"); lastOk = null; return; }
+    if (e.status === 401) {
+      const had = token !== null;
+      signOut();
+      if (had) fail("The API refused the token (" + e.message + ")");
+      lastOk = null; return;
+    }
     fail("Refresh failed: " + e.message);
   }
   const d = devices.find((x) => x.id === selected);
@@ -584,9 +594,10 @@ function signOut() {
 }
 
 function signIn(value) {
-  token = value; store("set", value);
+  token = value || null;
+  if (token) store("set", token);
   $("token-form").classList.add("hidden");
-  $("forget").classList.remove("hidden");
+  $("forget").classList.toggle("hidden", !value);
   $("error").classList.add("hidden");
   refresh();
 }
@@ -597,13 +608,13 @@ $("token-form").addEventListener("submit", (e) => {
   $("token").value = "";
   if (value) signIn(value);
 });
-$("forget").addEventListener("click", signOut);
+$("forget").addEventListener("click", () => { signOut(); signIn(null); });
 $("filter").addEventListener("input", () => { if (tab === "points") $("panel").replaceChildren(...renderPoints()); });
 for (const b of document.querySelectorAll("nav [data-tab]")) {
   b.addEventListener("click", () => { tab = b.dataset.tab; render(); refresh(); });
 }
-const saved = store("get");
-if (saved) signIn(saved);
+// With Security off the API answers without a token; with it on, a 401 shows the form.
+signIn(store("get"));
 </script>
 </body>
 </html>

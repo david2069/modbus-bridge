@@ -7,7 +7,6 @@ The simplest way is to add `--mqtt` and the broker to the bridge's start command
 ```sh
 ~/modbus-bridge-venv/bin/modbus-bridge run \
   --device-host 192.0.2.10 --device-port 502 --unit 1 \
-  --token-file ~/.modbus-bridge-token \
   --quirks "$PKG/quirk_sets" \
   --mqtt --mqtt-host 192.0.2.20 --mqtt-port 1883 \
   --mqtt-username modbus-bridge --mqtt-password-file ~/.modbus-bridge-mqtt-password
@@ -19,12 +18,12 @@ Or run the publisher as a separate program, for example on another computer, whi
 
 ```sh
 ~/modbus-bridge-venv/bin/modbus-bridge mqtt \
-  --api-url http://127.0.0.1:8080 --token-file ~/.modbus-bridge-token \
+  --api-url http://127.0.0.1:8080 \
   --device-id unit1 --mqtt-host 192.0.2.20 --mqtt-port 1883 \
   --mqtt-username modbus-bridge --mqtt-password-file ~/.modbus-bridge-mqtt-password
 ```
 
-Use one or the other, not both, for the same device. The separate publisher takes `--device-id` more than once for several devices.
+With the bridge's Security on, also give the separate publisher `--token-file ~/.modbus-bridge-token` ([Security](../../INSTALL.md#security)). Use one or the other, not both, for the same device. The separate publisher takes `--device-id` more than once for several devices.
 
 The broker password is read from a file, so it does not show in the process list. Put it on the first line and keep it private:
 

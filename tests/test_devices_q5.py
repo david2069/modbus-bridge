@@ -128,7 +128,9 @@ def test_same_address_shares_connection_and_lock(tmp_path: Path, monkeypatch) ->
     FakeConnection.made = []
     monkeypatch.setattr(serve, "ModbusConnection", FakeConnection)
     services: dict[str, DeviceService] = {}
-    monkeypatch.setattr(serve, "create_app", lambda found, tokens, lifespan: services.update(found))
+    monkeypatch.setattr(
+        serve, "create_app", lambda found, tokens, lifespan, security=None: services.update(found)
+    )
     serve.build(build_args(tmp_path, [
         {"id": "a1", "host": "192.0.2.10", "unit": 1},
         {"id": "a2", "host": "192.0.2.10", "unit": 2},

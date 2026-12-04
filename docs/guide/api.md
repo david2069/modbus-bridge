@@ -2,9 +2,11 @@
 
 Part of the [install guide](../../INSTALL.md).
 
-All paths start with `/api/v1` and need the header `Authorization: Bearer <token>`, except `/api/v1/health`. For example:
+All paths start with `/api/v1`. With Security off (the default), they answer from a trusted network without a token. With Security on, they need the header `Authorization: Bearer <token>`, except `/api/v1/health` ([Security](../../INSTALL.md#security)). For example:
 
 ```sh
+curl http://127.0.0.1:8080/api/v1/devices/unit1/points
+# with Security on:
 curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8080/api/v1/devices/unit1/points
 ```
 

@@ -13,6 +13,9 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data/bridge:/data
+    # The container listens on every interface, so the API token is needed (Security on).
+    environment:
+      SECURITY: "on"
     # Replace 192.0.2.10 with your device's address. For a FranklinWH aGate,
     # add: --pics /app/pics_profiles/SM-000028.json
     command:

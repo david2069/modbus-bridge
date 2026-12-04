@@ -22,11 +22,12 @@ from importlib.resources import files
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from modbus_connection import ModbusError, ModbusExceptionError
 
 from .quirks import QuirkError
 from .raw import MAX_BLOCK
+from .security import ALWAYS_PATHS, Security, is_trusted
 from .service import (
     AuditError,
     DeviceChanged,
@@ -89,8 +90,12 @@ async def event_stream(service: DeviceService, keepalive: float = KEEPALIVE) -> 
 
 
 def require_token(request: Request) -> str:
-    """Who is calling: ``token N``, N being the token's place in the list from 1."""
-    tokens: Sequence[str] = request.app.state.tokens
+    """Who is calling: ``token N``, N being the token's place in the list from 1, or
+    ``no sign-in (address)`` with Security off (the network was checked already)."""
+    security: Security = request.app.state.security
+    if not security.on:
+        return f"no sign-in ({request.client.host if request.client else 'unknown'})"
+    tokens: Sequence[str] = security.tokens
     header = request.headers.get("authorization", "")
     scheme, _, given = header.partition(" ")
     matches = [hmac.compare_digest(given.encode(), token.encode()) for token in tokens]
@@ -111,10 +116,16 @@ def create_app(
     services: Mapping[str, DeviceService],
     tokens: Sequence[str],
     lifespan: Any = None,
+    security: Security | None = None,
 ) -> FastAPI:
-    """Build the API for ``services``. ``tokens`` are the accepted API tokens."""
-    if not tokens or any(not token for token in tokens):
-        raise ValueError("at least one non-empty API token is required")
+    """Build the API for ``services``. ``tokens`` are the accepted API tokens; without
+    ``security``, Security is on with them."""
+    if any(not token for token in tokens):
+        raise ValueError("an API token is empty")
+    if security is None:
+        if not tokens:
+            raise ValueError("at least one non-empty API token is required")
+        security = Security(True, "given", list(tokens))
 
     def get_service(device_id: str) -> DeviceService:
         service = services.get(device_id)
@@ -123,8 +134,20 @@ def create_app(
         return service
 
     app = FastAPI(title="modbus-bridge", version="1", lifespan=lifespan)
-    app.state.tokens = list(tokens)
+    app.state.security = security
     auth = [Depends(require_token)]
+
+    @app.middleware("http")
+    async def trusted_networks(request: Request, call_next: Any) -> Any:
+        """With Security off, only the trusted networks may connect (as Direct Connect)."""
+        host = request.client.host if request.client else None
+        path = request.url.path
+        if security.on or path in ALWAYS_PATHS or is_trusted(host):
+            return await call_next(request)
+        security.log_refused(host or "unknown", path)
+        return JSONResponse(
+            status_code=403, content={"detail": "Not a trusted network (Security is off)"}
+        )
 
     @app.get("/", include_in_schema=False)
     async def root() -> RedirectResponse:
