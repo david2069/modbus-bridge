@@ -293,13 +293,25 @@ async def run(
     headers = {"Authorization": f"Bearer {token}"}
     timeout = httpx.Timeout(10.0, read=READ_TIMEOUT)
     async with httpx.AsyncClient(headers=headers, timeout=timeout, transport=transport) as http:
+        told = False
         while True:
             try:
                 detail = await fetch_detail(http, args.api_url, args.device_id)
-                break
             except httpx.HTTPError as err:
                 _LOGGER.warning("API not reachable (%s); retrying", err)
                 await asyncio.sleep(RETRY_SECONDS)
+                continue
+            if detail.get("ready") is True:
+                break
+            if not told:
+                # Once: a device that is down may stay down for long (Q5b).
+                why = detail.get("refused") or detail.get("last_error") or "no reason given"
+                _LOGGER.warning("Device %s is not ready (%s); publishing it once it is",
+                                args.device_id, why)  # fmt: skip
+                told = True
+            await asyncio.sleep(RETRY_SECONDS)
+        if told:
+            _LOGGER.info("Device %s is ready", args.device_id)
         publisher = DiscoveryPublisher(detail, prefix=args.prefix)
         will = aiomqtt.Will(publisher.availability_topic, OFFLINE, qos=1, retain=True)
         while True:

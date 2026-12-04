@@ -220,6 +220,10 @@ class DeviceService:
         """The last check could not read the device (its warning was logged)."""
         self.refused: str | None = None
         """Why another device at this address is not read, once one was found."""
+        self.ready = False
+        """Set up, checked and polling (``start`` was called)."""
+        self.setup_error: str | None = None
+        """Why the last set-up failed, while the device is not ready."""
         self._unsubscribe_lost: Callable[[], None] | None = None
 
     @property
@@ -286,8 +290,17 @@ class DeviceService:
 
         Discovery holds the poll lock, so it never overlaps a poll of another
         device that shares the connection."""
-        async with self._poll_lock:
-            self.device = await discover(self._unit)
+        try:
+            async with self._poll_lock:
+                self.device = await discover(self._unit)
+            await self._setup_found()
+        except BaseException:
+            if self.poller is None:
+                self.device = None  # nothing half set up is shown as this device
+            raise
+
+    async def _setup_found(self) -> None:
+        assert self.device is not None
         if not self.device.identity.serial:
             _LOGGER.warning(
                 "Device %s has no Model 1 serial: after a reconnect, another device of the "
@@ -620,6 +633,8 @@ class DeviceService:
     def start(self) -> None:
         """Poll in the background every ``interval`` seconds."""
         self._task = asyncio.create_task(self._run(), name=f"poll {self.device_id}")
+        self.ready = True
+        self.setup_error = None
 
     async def stop(self) -> None:
         if self._unsubscribe_lost is not None:

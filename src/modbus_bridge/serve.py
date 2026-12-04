@@ -10,7 +10,8 @@ Usage (also ``modbus-bridge run``):
 
 ``--devices`` names a JSON file of several devices (queue step Q5, see
 ``devices.py``). Devices at the same address share one Modbus connection and
-one lock (rule 7).
+one lock (rule 7). A device that cannot be read at start does not stop the
+others: it is set up again every 30 s until it can be (queue step Q5b).
 
 The API token is read from a file, never from the command line, so it does not
 show in the process list.
@@ -35,7 +36,8 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
-from modbus_connection import ModbusTcpParams
+from modbus_connection import ModbusError, ModbusTcpParams
+from modbus_connection.model.sunspec import SunSpecError
 from modbus_connection.tmodbus import ModbusConnection
 
 from . import mqtt
@@ -48,6 +50,12 @@ from .service import DeviceService
 from .user_quirks import UserQuirkStore
 
 _LOGGER = logging.getLogger(__name__)
+
+#: Seconds between set-up tries of a device that could not be read (Q5b).
+SETUP_RETRY_SECONDS = 30.0
+#: Errors that mean the device cannot be read now, so its set-up is tried again.
+#: Anything else is a set-up mistake: it stops the bridge at start.
+NOT_READABLE = (ModbusError, SunSpecError, OSError)
 
 
 class BridgeServer(uvicorn.Server):
@@ -134,6 +142,61 @@ def check_serials(services: dict[str, DeviceService], where: dict[str, str]) -> 
         seen[serial] = device_id
 
 
+def serial_taken(
+    service: DeviceService, services: dict[str, DeviceService], where: dict[str, str]
+) -> str | None:
+    """Why a device set up late is refused: a ready device already has its serial."""
+    assert service.device is not None
+    serial = service.device.identity.serial
+    for device_id, other in services.items():
+        if other is service or not other.ready or other.device is None:
+            continue
+        if serial and other.device.identity.serial == serial:
+            return (
+                f"it reports the same serial {serial} as device {device_id} "
+                f"({where[device_id]}); Home Assistant would merge them into one device. "
+                "It is not read until the bridge is restarted"
+            )
+    return None
+
+
+async def retry_setup(
+    service: DeviceService, services: dict[str, DeviceService], where: dict[str, str]
+) -> None:
+    """Set up a device that could not be read at start, every ``SETUP_RETRY_SECONDS``,
+    for as long as the bridge runs; then check its serial and start it."""
+    device_id = service.device_id
+    tries = 1
+    while True:
+        await asyncio.sleep(SETUP_RETRY_SECONDS)
+        tries += 1
+        try:
+            await service.setup()
+            break
+        except NOT_READABLE as err:
+            service.setup_error = _why(err)
+            _LOGGER.debug("Device %s (%s) still not readable: %s",
+                          device_id, where[device_id], service.setup_error)  # fmt: skip
+        except Exception as err:
+            service.setup_error = f"{_why(err)}; not tried again until the bridge is restarted"
+            _LOGGER.error("Device %s (%s) could not be set up: %s",
+                          device_id, where[device_id], service.setup_error)  # fmt: skip
+            return
+    refused = serial_taken(service, services, where)
+    if refused is not None:
+        service.refused = refused
+        service.setup_error = None
+        await service.poll_once()  # its first poll's values are marked unavailable
+        _LOGGER.error("Device %s (%s) refused: %s", device_id, where[device_id], refused)
+        return
+    service.start()
+    _LOGGER.info("Device %s (%s) set up after %d tries", device_id, where[device_id], tries)
+
+
+def _why(err: BaseException) -> str:
+    return f"{type(err).__name__}: {err}"
+
+
 def build(args: argparse.Namespace) -> FastAPI:
     tokens = [line.strip() for line in args.token_file.read_text().splitlines() if line.strip()]
     devices = from_args(args)
@@ -169,32 +232,57 @@ def build(args: argparse.Namespace) -> FastAPI:
         )
     where = {device.id: f"{device.host}:{device.port} unit {device.unit}" for device in devices}
 
+    address = {device.id: device.address for device in devices}
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        opened: list[ModbusConnection] = []
+        retries: list[asyncio.Task[None]] = []
         try:
+            down: dict[tuple[str, int], str] = {}
             for (host, port), connection in connections.items():
                 try:
                     await connection.connect()
-                except Exception:
-                    _LOGGER.error("Could not connect to %s:%s", host, port)
-                    raise
-                opened.append(connection)
-            # Every device is set up before any polls, one after another.
+                except NOT_READABLE as err:
+                    down[(host, port)] = _why(err)
+            # Every device is set up before any polls, one after another. One that
+            # cannot be read is served later; the others are served now (Q5b).
+            waiting: list[DeviceService] = []
             for device_id, service in services.items():
                 try:
-                    await service.setup()
+                    if address[device_id] in down:
+                        service.setup_error = down[address[device_id]]
+                    else:
+                        await service.setup()
+                        continue
+                except NOT_READABLE as err:
+                    service.setup_error = _why(err)
                 except Exception:
                     _LOGGER.error("Could not set up device %s (%s)", device_id, where[device_id])
                     raise
-            check_serials(services, where)
+                _LOGGER.warning(
+                    "Device %s (%s) cannot be read: %s; the bridge carries on and tries it "
+                    "again every %.0f s", device_id, where[device_id], service.setup_error,
+                    SETUP_RETRY_SECONDS,
+                )  # fmt: skip
+                waiting.append(service)
+            check_serials({k: v for k, v in services.items() if v.poller is not None}, where)
             for service in services.values():
-                service.start()
+                if service.poller is not None:
+                    service.start()
+            retries = [
+                asyncio.create_task(
+                    retry_setup(service, services, where), name=f"set up {service.device_id}"
+                )
+                for service in waiting
+            ]
             yield
         finally:
+            for task in retries:
+                task.cancel()
+            await asyncio.gather(*retries, return_exceptions=True)
             for service in services.values():
                 await service.stop()
-            for connection in opened:
+            for connection in connections.values():
                 await connection.close()
 
     return create_app(services, tokens, lifespan=lifespan)

@@ -58,7 +58,7 @@ Queue step Q5 (design.md, "Queue Q1–Q6"): one bridge serves several Modbus dev
 
 ## 4. Not covered
 
-1. **A device that cannot be reached at start stops the whole bridge.** With several devices that matters more than with one: one device off at start keeps the others from being served. The bridge says which device it is and stops, so nothing is hidden. Waiting and retrying that one device while serving the others is a separate step, for the owner to decide.
+1. **A device that cannot be reached at start stops the whole bridge.** With several devices that matters more than with one: one device off at start keeps the others from being served. The bridge says which device it is and stops, so nothing is hidden. Waiting and retrying that one device while serving the others is a separate step, for the owner to decide. Done in Q5b (`q5b-device-down-at-start.md`).
 2. Adding or changing devices while the bridge runs (needs the setup wizard).
 3. Two units behind one real gateway: the emulator has one unit, so the shared connection is tested with fakes only (T1 (4) and (5)).
 4. Docker with several devices: the same options; not run again.

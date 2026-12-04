@@ -318,9 +318,11 @@ def model_name(model_id: int) -> str | None:
 def _summary(service: DeviceService) -> dict[str, Any]:
     summary: dict[str, Any] = {
         "id": service.device_id,
-        "ready": service.poller is not None,
+        "ready": service.ready,
         "interval": service.interval,
     }
+    if service.poller is None:
+        summary["last_error"] = service.setup_error
     if service.device is not None:
         summary["identity"] = identity_json(service.device.identity)
     if service.poller is not None:

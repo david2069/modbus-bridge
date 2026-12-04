@@ -16,7 +16,7 @@
 **Does not do today:**
 
 1. **No writes.** It cannot control a battery or inverter: no modes, no charge or discharge, no settings.
-2. **Devices are set at start.** Several devices are listed in a file (section 4); to add or change one, edit the file and restart the bridge. If any device cannot be reached at start, the bridge says which and stops.
+2. **Devices are set at start.** Several devices are listed in a file (section 4); to add or change one, edit the file and restart the bridge. A device that cannot be reached at start is tried again every 30 s while the others are served.
 3. **The quirks are off unless you name them** with `--quirks`, as in section 4.
 4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand (section 6).
 5. **No editing in the web page.** User quirks are added through the API only.
@@ -87,6 +87,8 @@ Other options:
 ```
 
 Each device needs an `id` (letters, digits, `_` and `-`) and a `host`; `port` is 502 and `unit` 1 unless given; `pics` and `quirk_off` (a list of quirk ids) are optional, and a relative `pics` path is read from the file's folder. `--quirks`, `--quirk-off`, `--interval` and `--timeout` apply to every device. Each device gets its own quirks for its own firmware, its own API paths and, with `--mqtt`, its own Home Assistant device. Devices at the same address (several units behind one gateway) share one Modbus connection, one request at a time. The bridge refuses to start if two devices report the same serial, as Home Assistant would merge them into one.
+
+**A device that is down at start.** The bridge starts anyway and serves the devices it can read. The log names the one it cannot read, and the API shows it with `"ready": false` and `last_error`. It is tried again every 30 s for as long as the bridge runs, and served as soon as it answers; with `--mqtt` it then appears in Home Assistant. If it turns out to report the same serial as a device already served, it is refused on its own (the API's `refused` says why) and the others carry on. This applies to a single device too: the bridge keeps running and waits for it.
 
 `modbus-bridge run --help` lists every option, and `modbus-bridge version` shows the installed version. The older form `python -m modbus_bridge.serve` still works.
 

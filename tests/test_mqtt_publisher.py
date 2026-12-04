@@ -15,6 +15,7 @@ from modbus_bridge.mqtt_publisher import (
 
 DETAIL = {
     "id": "unit1",
+    "ready": True,
     "identity": {
         "manufacturer": "ExampleMaker",
         "model": "ExampleModel",

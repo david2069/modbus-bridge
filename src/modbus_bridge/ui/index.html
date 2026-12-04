@@ -169,7 +169,7 @@ async function get(path) {
 
 function stateOf(d) {
   if (d.refused) return ["refused", d.refused];
-  if (!d.ready) return ["not ready", null];
+  if (!d.ready) return ["not ready", d.last_error || null];
   if (d.last_error) return ["failing", d.last_error];
   return ["live", null];
 }
