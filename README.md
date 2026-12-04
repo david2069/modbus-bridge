@@ -6,7 +6,7 @@ A bridge for Modbus TCP energy devices: batteries, and solar and hybrid inverter
 - It applies each maker's, model's and firmware's **quirks as data**.
 - It publishes the results for Home Assistant and other consumers.
 
-**[Install guide](INSTALL.md)** · [Design](docs/design.md)
+**[Install guide](INSTALL.md)** · [Docs site](https://david2069.github.io/modbus-bridge/) · [Design](docs/design.md)
 
 **Status (2026-12-04):** early; tested against an emulator only. It reads SunSpec devices, several in one bridge, and feeds Home Assistant through MQTT. When you allow it, it writes a short list of points through its API. It can pause its Modbus connection so another client can use the device. There are no Home Assistant controls yet. [INSTALL.md](INSTALL.md) says what it does and does not do today.
 

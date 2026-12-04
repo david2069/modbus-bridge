@@ -1,6 +1,6 @@
 # Test plan: a github.io docs site
 
-Status: written on 2026-12-05, before the change; run the same day. T1–T7 and T9 passed; T8 waits for the owner's yes to turn Pages on.
+Status: written on 2026-12-05, before the change; run the same day. All passed. Item 6 (the README link to the site) was missed in the first commit and added after T8.
 
 ## 1. Purpose
 
@@ -72,5 +72,5 @@ Run on 2026-12-05 on macOS, Python 3.12.15, with mkdocs 1.6.1, mkdocs-material 9
 | T5 | Pass | In the site's text: 127.0.0.1, 192.0.2.10, 192.0.2.11 and 192.0.2.20 only; no email or serial. |
 | T6 | Pass | No `actionlint` here. The workflow parses as YAML, with jobs `build` and `deploy` and the permissions `contents: read`, `pages: write` and `id-token: write`. It is the same as Modbus Bridge's except that it installs from `docs/requirements.txt` and also runs on changes to `README.md`, `INSTALL.md` and the hook. |
 | T7 | Pass | `645 passed`; `All checks passed!`, 120 files already formatted. |
-| T8 | Waiting | Needs the owner's yes: commit and push, then turn Pages on. |
+| T8 | Pass | Owner's yes. Pushed as 175ec4e; Pages turned on with GitHub Actions as the source. Run 47342664677 (started by the push): build and deploy both `success`. https://david2069.github.io/modbus-bridge/ answers 200 with the title "modbus-bridge"; `/install/`, `/guide/pause/`, `/guide/web-page/`, `/design/` and a screenshot answer 200; a test-plan path answers 404. |
 | T9 | Pass | `mkdocs serve` and Chrome stopped; ports 8124 and 9333 free; `site/` removed (and now in `.gitignore`). The owner's 5120 and 8080 untouched. |
