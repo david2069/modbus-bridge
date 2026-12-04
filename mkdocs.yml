@@ -1,0 +1,76 @@
+site_name: modbus-bridge
+site_description: A bridge for Modbus TCP energy devices (SunSpec), with quirks as data, for Home Assistant and other consumers
+site_url: https://david2069.github.io/modbus-bridge/
+repo_url: https://github.com/david2069/modbus-bridge
+repo_name: david2069/modbus-bridge
+edit_uri: ""
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - scheme: default
+      primary: teal
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+  - include-markdown
+
+hooks:
+  - scripts/mkdocs_links.py
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/david2069/modbus-bridge
+      name: Source on GitHub
+    - icon: fontawesome/solid/bug
+      link: https://github.com/david2069/modbus-bridge/issues
+      name: Issues
+
+# Working notes stay in the repo but are not part of the site.
+exclude_docs: |
+  test-plans/
+  research/
+  requirements.txt
+  .DS_Store
+
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Guide:
+    - The web page: guide/web-page.md
+    - Home Assistant (MQTT): guide/home-assistant.md
+    - The API: guide/api.md
+    - Writes: guide/writes.md
+    - Pause, resume and restart: guide/pause.md
+  - Design: design.md
+  - Issues: https://github.com/david2069/modbus-bridge/issues

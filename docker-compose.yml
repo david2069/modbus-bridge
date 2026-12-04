@@ -1,4 +1,4 @@
-# modbus-bridge with a Mosquitto broker (queue step Q3). See INSTALL.md section 9.
+# modbus-bridge with a Mosquitto broker (queue step Q3). See INSTALL.md, "1. Docker Compose".
 # Before the first start, put the API token and the broker password in
 # ./data/bridge and make the broker user; INSTALL.md shows how.
 services:

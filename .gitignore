@@ -9,3 +9,4 @@ dist/
 
 # Docker data (tokens, passwords): never committed
 data/
+site/

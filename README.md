@@ -48,15 +48,14 @@ For a FranklinWH aGate, also add `--pics "$PKG/pics_profiles/SM-000028.json"`.
 
 Open <http://127.0.0.1:8080/ui> and paste the token from `~/.modbus-bridge-token`.
 
-**No device?** The FranklinWH gateway emulator acts as an aGate on your own computer: see [INSTALL.md, section 7](INSTALL.md#7-try-it-without-a-device).
+**No device?** The FranklinWH gateway emulator acts as an aGate on your own computer: see [Try it without a device](INSTALL.md#try-it-without-a-device).
 
-**Everything else is in [INSTALL.md](INSTALL.md):**
-- Home Assistant through MQTT (section 6);
-- several devices (section 4);
-- the API (section 8);
-- writes (section 8a);
-- pausing the Modbus connection (section 8b);
-- Docker (section 9).
+**Everything else is in [INSTALL.md](INSTALL.md):** Docker Compose, several devices, upgrading, uninstalling and troubleshooting. Then the guide:
+- [the web page](docs/guide/web-page.md);
+- [Home Assistant through MQTT](docs/guide/home-assistant.md);
+- [the API](docs/guide/api.md);
+- [writes](docs/guide/writes.md);
+- [pausing the Modbus connection](docs/guide/pause.md).
 
 ## Credits
 
