@@ -131,6 +131,30 @@
   .tile .source-tag { display: block; margin-left: 0; overflow-wrap: anywhere; }
   .tile .val { text-align: left; }
   .dash .none { color: var(--muted); }
+  /* Power History (dashboard.html:1091-1260). */
+  .history .head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .history .head .card-label { margin: 0 auto 0 0; }
+  .history .ctl, details.menu > summary { font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+  .history .range { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  details.menu { position: relative; }
+  details.menu > summary { list-style: none; cursor: pointer; color: var(--muted); }
+  details.menu > summary::-webkit-details-marker { display: none; }
+  details.menu[open] > summary, details.menu.on > summary { color: var(--accent); border-color: var(--accent); }
+  details.menu .pop { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 20; min-width: 140px; padding: 6px;
+                      display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line);
+                      border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 12px; }
+  details.menu .pop label { display: flex; gap: 8px; align-items: center; padding: 3px 4px; cursor: pointer; }
+  details.menu .pop button { text-align: left; font-size: 12px; padding: 4px 8px; }
+  .chart-box { position: relative; height: 280px; }
+  .chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                 padding: 0 24px; text-align: center; color: var(--muted); font-size: 12px; }
+  .chart-empty[hidden] { display: none; }
+  dialog.chart { width: min(1100px, 95vw); max-width: 95vw; border: 1px solid var(--line); border-radius: 12px;
+                 background: var(--panel); color: var(--fg); padding: 16px; }
+  dialog.chart::backdrop { background: rgba(0,0,0,.5); }
+  dialog.chart .head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  dialog.chart .head .card-label { margin: 0 auto 0 0; }
+  dialog.chart .chart-box { height: 70vh; }
   .stale .dash { opacity: 0.55; }
   @media (max-width: 900px) { .dash { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 480px) { .pairs { grid-template-columns: minmax(0, 1fr); }
@@ -239,6 +263,7 @@
 </main>
 </div>
 </div>
+<script src="/ui/chart.js"></script>
 <script>
 "use strict";
 const API = "/api/v1";
@@ -347,6 +372,8 @@ function show(value, point) {
    (rule 8). While the device is unreachable the cards keep the last good reading,
    greyed, with when it was read, as Modbus Bridge does (its #497). */
 
+/** The same point in the inverter models 103, 102 and 101 (three, split and single phase). */
+function inv(name) { return ["103", "102", "101"].map((m) => `${m}.${name}`); }
 const DASH = [
   { id: "flow", title: "Power Flow Summary", type: "flow", rows: [
     { label: "Solar", key: "label.solar_total_power", kind: "solar" },
@@ -355,10 +382,11 @@ const DASH = [
     { label: "Battery", key: "714.DCW", kind: "battery" },
     // Modbus Bridge: grid_power_w is 701.W, > 0 importing (docs/user/ui/dashboard.md).
     { label: "Grid", key: "701.W", kind: "grid" } ] },
+  // Modbus Bridge reads 701; a device without it (a plain inverter) gives the same from model 103, 102 or 101.
   { id: "ac", title: "AC Power", type: "pairs", acType: true, rows: [
-    { label: "Voltage", key: "701.LNV" }, { label: "Current", key: "701.A" },
-    { label: "Frequency", key: "701.Hz" }, { label: "Power Factor", key: "701.PF" },
-    { label: "Apparent", key: "701.VA" }, { label: "Reactive", key: "701.Var" } ] },
+    { label: "Voltage", keys: ["701.LNV", ...inv("PhVphA")] }, { label: "Current", keys: ["701.A", ...inv("A")] },
+    { label: "Frequency", keys: ["701.Hz", ...inv("Hz")] }, { label: "Power Factor", keys: ["701.PF", ...inv("PF")] },
+    { label: "Apparent", keys: ["701.VA", ...inv("VA")] }, { label: "Reactive", keys: ["701.Var", ...inv("VAr")] } ] },
   { id: "soc", title: "Battery State of Charge", type: "soc", ring: "713.SoC", rows: [
     { label: "Active reserve", key: "reserve" },
     { label: "SoH", key: "713.SoH" },
@@ -438,6 +466,12 @@ function reserveKey() {
 }
 /** controller.py: the AC type from the voltage band (not 701.ACType, unverified on the aGate). */
 function acType() {
+  // Without 701, the inverter model says the phases exactly.
+  if (pointOf("701.LNV") === undefined) {
+    if (pointOf("103.W") !== undefined) return "Three-Phase";
+    if (pointOf("102.W") !== undefined) return "Split-Phase";
+    if (pointOf("101.W") !== undefined) return "Single-Phase";
+  }
   const v = numOf("701.LNV");
   if (v === null) return "--";
   if (v >= 200 && v <= 260) return "Single-Phase (230V Nominal)";
@@ -610,7 +644,8 @@ function renderDashboard() {
       why ? el("div", { class: "small" }, why) : null));
   }
   const cards = DASH.map((card) => {
-    const rows = card.rows.filter(present);
+    // A row with several keys reads the first the device has; the SunSpec button shows which.
+    const rows = card.rows.map((r) => (r.keys ? { ...r, key: r.keys.find((k) => pointOf(k) !== undefined) } : r)).filter(present);
     if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
     const title = el("div", { class: "card-label" }, card.title,
       card.acType ? el("span", { class: "sub-title" }, ` (${acType()})`) : null);
@@ -620,9 +655,239 @@ function renderDashboard() {
       stale ? el("div", { class: "stale-note" }, lastGoodText()) : null, title, cardBody(card, rows));
   }).filter(Boolean);
   if (!cards.length) return [el("p", { class: "small" }, "None of the dashboard's points are on this device. The Explorer tab lists what it has.")];
+  cards.push(historyCard());
   out.push(el("div", { class: "dash" }, cards));
   return out;
 }
+
+/* Power History, Live (Modbus Bridge dashboard_tab.js): a buffer in the page, the last
+   180 samples, one per reading. A sample with the device unreachable is empty, so the
+   chart shows a gap, never the last value repeated (rule 8). */
+const MAX_LIVE_POINTS = 180;
+const LIVE_KEYS = ["ts", "battery", "grid", "solar", "home", "soc", "ambient", "cabinet", "mode", "reserve", "gridMode"];
+const live = Object.fromEntries(LIVE_KEYS.map((k) => [k, []]));
+let liveDevice = null, chart = null, bigChart = null, historyEl = null;
+/* app.js MODE_BG_COLORS / MODE_LEGEND_COLORS; dashboard_tab.js MODE_ABBR, GRID_MODE_*. */
+const MODE_NAME = { time_of_use: "TOU", self_consumption: "Self-Consumption", emergency_backup: "Emergency Backup" };
+const MODE_ABBR = { "TOU": "TOU", "Self-Consumption": "Self", "Emergency Backup": "Backup" };
+const MODE_BG_COLORS = { "TOU": "rgba(251,191,36,0.08)", "Self-Consumption": "rgba(34,197,94,0.07)", "Emergency Backup": "rgba(239,68,68,0.08)" };
+const MODE_LEGEND_COLORS = { "TOU": "rgba(251,191,36,0.7)", "Self-Consumption": "rgba(34,197,94,0.7)", "Emergency Backup": "rgba(239,68,68,0.7)" };
+const GRID_MODE_COLORS = { "Grid Following": "rgba(34,197,94,0.9)", "Grid Forming": "rgba(251,191,36,0.9)", "PV Clipped": "rgba(251,146,60,0.9)" };
+const GRID_MODE_ABBR = { "Grid Following": "Following", "Grid Forming": "Forming", "PV Clipped": "PV Clip" };
+const OVERLAYS = [["soc", "SoC %", "#84cc16"], ["ambient", "Ambient °C", "#e879f9"], ["cabinet", "Cabinet °C", "#facc15"]];
+let overlayOn = { soc: false, ambient: false, cabinet: false };
+try { Object.assign(overlayOn, JSON.parse(localStorage.getItem("modbus-bridge-overlays") || "{}")); } catch (e) { /* defaults */ }
+
+const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "local"; } catch (e) { return "local"; } };
+const hms = (ms) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+function stamp(ms) {
+  const d = new Date(ms), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hms(ms)}`;
+}
+
+/** One sample per page refresh, which follows the device's poll interval. */
+function sampleLive(d) {
+  if (selected !== liveDevice) { for (const k of LIVE_KEYS) live[k].length = 0; liveDevice = selected; }
+  const ok = !!(d && points && stateOf(d)[0] === "live");
+  choosePoints(d);
+  const n = (k) => (ok ? numOf(k) : null);
+  const mode = ok ? rawOf("label.battery_operating_mode") : null;
+  const row = { ts: Date.now(), battery: n("714.DCW"), grid: n("701.W"), solar: n("label.solar_total_power"),
+                home: n("label.home_load_power"), soc: n("713.SoC"), ambient: n("701.TmpAmb"), cabinet: n("701.TmpCab"),
+                mode: mode === null ? null : (MODE_NAME[String(mode)] || null), reserve: n("reserve"), gridMode: ok ? gridMode() : null };
+  for (const k of LIVE_KEYS) { live[k].push(row[k]); if (live[k].length > MAX_LIVE_POINTS) live[k].shift(); }
+  updateCharts();
+}
+
+/* dashboard_tab.js modeBackgroundPlugin: mode shading and its legend; grid-mode change lines. */
+const modeBackgroundPlugin = {
+  id: "modeBackground",
+  beforeDraw(c) {
+    const { ctx, chartArea: a } = c, m = live.mode;
+    if (!a || !m.length) return;
+    const n = m.length, slot = (a.right - a.left) / Math.max(n - 1, 1);
+    ctx.save();
+    for (let i = 0; i < n;) {
+      if (!m[i] || !MODE_BG_COLORS[m[i]]) { i++; continue; }
+      let j = i + 1;
+      while (j < n && m[j] === m[i]) j++;
+      ctx.fillStyle = MODE_BG_COLORS[m[i]];
+      const x1 = a.left + i * slot, x2 = Math.min(a.right, a.left + (j - 1) * slot + slot);
+      ctx.fillRect(x1, a.top, x2 - x1, a.bottom - a.top);
+      i = j;
+    }
+    ctx.restore();
+  },
+  afterDraw(c) {
+    const { ctx, chartArea: a } = c;
+    if (!a) return;
+    const seen = new Map();
+    for (const m of live.mode) if (m && MODE_ABBR[m] && !seen.has(MODE_ABBR[m])) seen.set(MODE_ABBR[m], MODE_LEGEND_COLORS[m]);
+    ctx.save();
+    ctx.font = "9px sans-serif"; ctx.textAlign = "left";
+    let x = a.left + 6;
+    for (const [label, colour] of seen) {
+      ctx.fillStyle = colour; ctx.fillRect(x, a.bottom - 13, 8, 8); ctx.fillText(label, x + 10, a.bottom - 5);
+      x += 20 + ctx.measureText(label).width;
+    }
+    const g = live.gridMode, lines = new Map();
+    for (const m of g) if (m && GRID_MODE_ABBR[m] && !lines.has(GRID_MODE_ABBR[m])) lines.set(GRID_MODE_ABBR[m], GRID_MODE_COLORS[m]);
+    x = a.left + 6;
+    ctx.lineWidth = 1.5;
+    for (const [label, colour] of lines) {
+      ctx.strokeStyle = colour; ctx.setLineDash([3, 2]); ctx.beginPath();
+      ctx.moveTo(x, a.bottom - 22); ctx.lineTo(x, a.bottom - 14); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = colour; ctx.fillText(label, x + 6, a.bottom - 15);
+      x += 16 + ctx.measureText(label).width;
+    }
+    const slot = (a.right - a.left) / Math.max(g.length - 1, 1);
+    for (let i = 1; i < g.length; i++) {
+      if (!g[i] || !g[i - 1] || g[i] === g[i - 1]) continue;
+      ctx.strokeStyle = GRID_MODE_COLORS[g[i]] || "rgba(148,163,184,0.9)"; ctx.setLineDash([3, 2]); ctx.beginPath();
+      ctx.moveTo(a.left + i * slot, a.top); ctx.lineTo(a.left + i * slot, a.bottom); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.restore();
+  },
+};
+
+function makeChart(canvas) {
+  const css = getComputedStyle(document.documentElement);
+  const muted = css.getPropertyValue("--muted").trim(), gridLine = css.getPropertyValue("--line").trim();
+  const max = numOf("702.WDisChaRteMaxRtg") || 5000;   // the axis only: Modbus Bridge's `|| 5000`
+  const line = (label, colour, fill, back) => ({ label, data: [], borderColor: colour, backgroundColor: back,
+                                                  borderWidth: 1.5, tension: 0.3, pointRadius: 0, fill, spanGaps: false });
+  const over = ([, label, colour]) => ({ label: label.split(" ")[0], data: [], borderColor: colour, backgroundColor: "transparent",
+                                         borderWidth: 2, borderDash: [6, 3], tension: 0.3, pointRadius: 0, fill: false, yAxisID: "y2" });
+  return new Chart(canvas, {
+    type: "line",
+    plugins: [modeBackgroundPlugin],
+    data: { labels: [], datasets: [
+      line("Battery", "#06b6d4", true, "rgba(6, 182, 212, 0.1)"),
+      line("Grid", "#ef4444", false, "rgba(239, 68, 68, 0.05)"),
+      line("Solar", "#f59e0b", true, "rgba(245, 158, 11, 0.1)"),
+      line("Home", "#8b5cf6", false, "rgba(139, 92, 246, 0.05)"),
+      ...OVERLAYS.map(over),
+    ] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { position: "top", labels: { color: muted, font: { size: 11 }, boxWidth: 12, padding: 16,
+                                               filter: (item, data) => item.datasetIndex < 4 || data.datasets[item.datasetIndex].data.length > 0 } },
+        tooltip: {
+          backgroundColor: "#1e293b", borderColor: "rgba(255,255,255,0.1)", borderWidth: 1, titleColor: "#f8fafc", bodyColor: "#cbd5e1",
+          callbacks: {
+            title: (items) => (items.length ? `${items[0].label} ${zone()}` : ""),
+            label: (item) => {
+              if (item.parsed.y === null || item.parsed.y === undefined) return `${item.dataset.label}: —`;
+              if (item.datasetIndex >= 4) return `${item.dataset.label}: ${item.parsed.y.toFixed(1)}${item.dataset.label === "SoC" ? "%" : "°C"}`;
+              return `${item.dataset.label}: ${(item.parsed.y / 1000).toFixed(2)} kW`;
+            },
+            afterBody: (items) => {
+              const m = items.length ? live.mode[items[0].dataIndex] : null;
+              return m && MODE_ABBR[m] ? `Mode: ${MODE_ABBR[m]}` : "";
+            },
+          },
+        },
+      },
+      scales: {
+        x: { ticks: { color: muted, font: { size: 10 }, maxTicksLimit: 10 },
+             title: { display: true, text: `Time (${zone()})`, color: muted, font: { size: 10 } }, grid: { color: gridLine } },
+        y: { suggestedMin: -max, suggestedMax: max, grid: { color: gridLine },
+             ticks: { color: muted, font: { size: 10 }, callback: (v) => (v / 1000).toFixed(1) + " kW" } },
+        y2: { position: "right", display: false, suggestedMin: 0, suggestedMax: 100, grid: { drawOnChartArea: false } },
+      },
+    },
+  });
+}
+
+function updateCharts() {
+  for (const c of [chart, bigChart]) {
+    if (!c) continue;
+    c.data.labels = live.ts.map(hms);
+    ["battery", "grid", "solar", "home"].forEach((k, i) => { c.data.datasets[i].data = live[k].slice(); });
+    OVERLAYS.forEach(([k], i) => { c.data.datasets[4 + i].data = overlayOn[k] ? live[k].slice() : []; });
+    c.update("none");
+  }
+  if (historyEl) historyEl.querySelector(".chart-empty").hidden = live.ts.length > 0;
+}
+
+function exportLive(format) {
+  if (!live.ts.length) return;
+  const rows = live.ts.map((t, i) => ({ time: stamp(t), battery_w: live.battery[i], grid_w: live.grid[i], solar_w: live.solar[i],
+    home_w: live.home[i], soc: live.soc[i], ambient_temp_c: live.ambient[i], cabinet_temp_c: live.cabinet[i],
+    mode_name: live.mode[i], active_reserve_pct: live.reserve[i] }));
+  const csv = () => "Time,Battery (W),Grid (W),Solar (W),Home (W),SoC (%),Ambient (°C),Cabinet (°C),Mode,Active Reserve (%)\n"
+    + rows.map((r) => Object.values(r).map((v) => v ?? "").join(",")).join("\n");
+  const body = format === "csv" ? csv() : JSON.stringify({ range: "live", points: rows }, null, 2);
+  const a = el("a", { href: URL.createObjectURL(new Blob([body], { type: format === "csv" ? "text/csv" : "application/json" })),
+                      download: `power_history_live.${format}` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function exportMenu() {
+  return el("details", { class: "menu" }, el("summary", null, "Export"),
+    el("div", { class: "pop" }, ["csv", "json"].map((f) => {
+      const b = el("button", { type: "button" }, f.toUpperCase());
+      b.addEventListener("click", (e) => { exportLive(f); e.target.closest("details").open = false; });
+      return b;
+    })));
+}
+
+function openBigChart() {
+  let dlg = $("chart-dialog");
+  if (!dlg) {
+    const close = el("button", { type: "button", class: "ctl" }, "Close");
+    dlg = el("dialog", { id: "chart-dialog", class: "chart", "aria-label": "Power History" },
+      el("div", { class: "head" }, el("div", { class: "card-label" }, "Power History · Live"), exportMenu(), close),
+      el("div", { class: "chart-box" }, el("canvas", { id: "big-chart" })));
+    close.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("close", () => { if (bigChart) { bigChart.destroy(); bigChart = null; } });
+    document.body.append(dlg);
+  }
+  dlg.showModal();
+  bigChart = makeChart($("big-chart"));
+  updateCharts();
+}
+
+/** The card is built once and moved back in at each redraw, so the chart and its samples stay. */
+function historyCard() {
+  if (historyEl) return historyEl;
+  const ok = typeof Chart !== "undefined";
+  const overlays = el("details", { class: "menu" + (Object.values(overlayOn).some(Boolean) ? " on" : "") }, el("summary", null, "Overlays"),
+    el("div", { class: "pop" }, OVERLAYS.map(([k, label]) => {
+      const box = el("input", { type: "checkbox" });
+      box.checked = overlayOn[k];
+      box.addEventListener("change", () => {
+        overlayOn[k] = box.checked;
+        try { localStorage.setItem("modbus-bridge-overlays", JSON.stringify(overlayOn)); } catch (e) { /* this page view only */ }
+        overlays.classList.toggle("on", Object.values(overlayOn).some(Boolean));
+        updateCharts();
+      });
+      return el("label", null, box, label);
+    })));
+  const expand = el("button", { type: "button", class: "ctl", title: "Expand chart" }, "Expand");
+  expand.addEventListener("click", openBigChart);
+  historyEl = el("div", { class: "card wide history" },
+    el("div", { class: "head" }, el("div", { class: "card-label" }, "Power History"),
+      el("span", { class: "ctl range", title: "Samples kept in this page: the last 180 readings. Longer ranges need stored history." }, "Live"),
+      ok ? [overlays, exportMenu(), expand] : null),
+    el("div", { class: "chart-box" }, el("canvas", { id: "power-chart" }),
+      el("div", { class: "chart-empty" }, ok ? "No samples yet." : "The chart library (/ui/chart.js) did not load.")));
+  return historyEl;
+}
+
+/** After a redraw: make the chart once its canvas is on the page. */
+function attachChart() {
+  if (!historyEl || !historyEl.isConnected || typeof Chart === "undefined") return;
+  if (!chart) { chart = makeChart($("power-chart")); updateCharts(); } else chart.resize();
+}
+try {
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+    if (chart) { chart.destroy(); chart = null; attachChart(); }
+  });
+} catch (e) { /* no theme events */ }
 
 /* topbar.html: the icons, drawn with Modbus Bridge's SVG paths. */
 const ICON = {
@@ -1019,6 +1284,7 @@ function render() {
   const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
     : tab === "settings" ? renderSettings() : renderAudit();
   $("panel").replaceChildren(...parts);
+  if (tab === "dashboard") attachChart();
 }
 
 function fail(message) {
@@ -1056,6 +1322,7 @@ async function refresh() {
     }
     const now = devices.find((x) => x.id === selected);
     if (now && points && stateOf(now)[0] === "live") lastGood[selected] = { points, ts: Date.now() };
+    if (selected) sampleLive(now);
     renderConn(true);
     lastOk = new Date();
     $("fetched").textContent = `Fetched ${lastOk.toLocaleTimeString()}`;

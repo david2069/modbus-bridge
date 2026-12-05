@@ -22,7 +22,13 @@ from importlib.resources import files
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from modbus_connection import ModbusError, ModbusExceptionError
 
 from .quirks import QuirkError
@@ -41,6 +47,9 @@ from .service import (
 from .sunspec_models import definition
 from .user_quirks import check_kind
 from .writes import WriteRefused
+
+#: Chart.js, as shipped by franklinwh-modbus-bridge (THIRD_PARTY_NOTICES.md section 7).
+CHART_JS = "chart-4.4.7.umd.min.js"
 
 PREFIX = "/api/v1"
 #: Seconds between keep-alive comments on an idle event stream.
@@ -158,6 +167,14 @@ def create_app(
     async def ui() -> HTMLResponse:
         page = files("modbus_bridge").joinpath("ui/index.html").read_text(encoding="utf-8")
         return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/ui/chart.js", include_in_schema=False)
+    async def chart_js() -> Response:
+        """Chart.js 4.4.7 (MIT), shipped with the bridge so the page loads nothing from outside."""
+        body = files("modbus_bridge").joinpath(f"ui/{CHART_JS}").read_bytes()
+        return Response(
+            body, media_type="text/javascript", headers={"Cache-Control": "max-age=86400"}
+        )
 
     @app.get(f"{PREFIX}/health")
     async def health() -> dict[str, str]:

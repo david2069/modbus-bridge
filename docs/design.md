@@ -45,7 +45,7 @@ Quirks are applied in layers, lowest first. A later layer adds to an earlier one
 
 | # | Layer | Matched on | Example |
 |---|---|---|---|
-| L1 | Baseline SunSpec | Always | M714 DCW is battery power, positive = discharge |
+| L1 | Baseline SunSpec | Always | A PV inverter (M120 DERTyp 4): its M101–103 W is solar power. Shipped as `quirk_sets/baseline-sunspec.json`, always loaded |
 | L2 | Vendor | Model 1 Mn | FranklinWH: extension registers 15500+ and 16000+ |
 | L3 | Model | Md, Opt | FranklinWH aGate vs aGate X |
 | L4 | Firmware | Vr range | V12: WSetPct accepts only 0 to 10 % |
@@ -228,12 +228,13 @@ Each label with a fixed set of values (N7, N9, N10) carries a plain-English desc
 
 ## 3a. Constants and derived fields, evaluated at runtime
 
-There is one vendor-independent evaluator in the core. The vendor, model and firmware layers supply data only: constants and rules. There is no maker-specific code.
+There is one vendor-independent evaluator in the core. The baseline, vendor, model and firmware layers supply data only: constants and rules. There is no maker-specific code.
 
 - **Constants** are named values with a unit and a source, set per layer. Examples: `battery_idle_band_w = 50`, `coarse_step_w = 100`, `rating_min_plausible_w = 1000`, `rating_scale_fix = 100`.
 - **Derived fields:**
   - Each rule has an output label, its inputs (points, raw registers or other labels) and a formula.
-  - The formula language is small and fixed: arithmetic, comparisons, `abs`, `min`, `max`, `if … else`, set membership, and lookup tables. No general code is run.
+  - The formula language is small and fixed: arithmetic, comparisons, `abs`, `min`, `max`, `first` (the first input that has a value), `if … else`, set membership, and lookup tables. No general code is run.
+  - A rule may have a `when` condition: false gives no value, and is not an error.
   - Rules are ordered by their dependencies when they load, and a loop is refused.
   - A missing input gives no value, never 0.
   - A rule may remember one flag between polls.
@@ -311,6 +312,18 @@ From a read-only review on 2026-12-02 of how franklinwh-direct-connect-bridge (v
 **Not copied from the sibling bridges:** a TLS setting that is stored but never applied; MQTT passwords stored where the API can return them; a global write switch that always allows writes; add-on options loaded through a shell file.
 
 **Left for later:** a setup wizard, backups of settings, a "bridge alive" HA device that stays up when the device is down, cleanup of entities the bridge can prove it published, and HTTPS for the API.
+
+### Queue C: charts and stored history (owner, 2026-12-05)
+
+The owner: "default is real-time - baseline - next stored metrics based (local DB) - I would target the model the DC Bridge Analytics". Baseline: franklinwh-modbus-bridge's dashboard charts; target: franklinwh-direct-connect-bridge's Analytics tab. Generic (any SunSpec device) before FranklinWH-specific. One step at a time, each with its own yes and test plan.
+
+| # | Step | Done when |
+|---|---|---|
+| C1 | **Power History, Live.** Modbus Bridge's card, samples kept in the page | Done 2026-12-05: `docs/test-plans/power-history-live.md` |
+| C1a | **Baseline SunSpec rules (L1),** so the dashboard and chart work for a plain inverter: solar power and energy from M101–103 when M120 says PV | Done 2026-12-06: `docs/test-plans/baseline-sunspec-rules.md`. Grid and home for other makers still to come (a meter rule) |
+| C2 | **Local store (SQLite).** Power samples and log lines kept on disk, with a retention limit | Samples survive a restart; old rows are pruned |
+| C3 | **Power History ranges** (30m to 30d, Range…), **Energy Flow** (Day, Week, Month, Year) and **Events History**, from the store | Each matches Modbus Bridge's card against the emulator |
+| C4 | **Analytics,** modelled on Direct Connect's Analytics tab | Its own plan, after a read of DC's code |
 
 ## 6. Decisions (owner, 2026-11-03)
 

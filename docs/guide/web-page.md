@@ -7,9 +7,10 @@ Open <http://127.0.0.1:8080/> (or `/ui`). With Security on ([Security](../../INS
 It opens on the **Dashboard**, built as Modbus Bridge's: power flow, AC power, the battery's state of charge, solar inputs, the battery, lifetime energy and live points. The top bar shows grid, solar, home and battery, with arrows for the direction.
 
 1. **Sources:** the **SunSpec** button shows each value's source point next to its label; the page remembers the choice. Hovering over a value shows it too.
-2. **No value:** a value the device has not given shows "—", never 0. A card whose points the device does not have is left out, so another SunSpec device shows the cards it can fill.
+2. **No value:** a value the device has not given shows "—", never 0. A card whose points the device does not have is left out, so another SunSpec device shows the cards it can fill. A plain inverter (SunSpec models 101–103 and 120) fills AC Power from its inverter model, and its solar power and energy from the baseline rules (Quirks tab, set `baseline-sunspec`). Its chart has a Solar line only: grid, home and battery need points it does not have.
 3. **Device unreachable:** a red banner says so. The cards keep the last reading, greyed, with "Last reading HH:MM (N m ago)"; battery and grid say "Unknown (offline)". Before any reading, every value is "—".
 4. **Grid pill:** the grid mode (Grid Following, Grid Forming or PV Clipped) from SunSpec `701.DERMode`, as Modbus Bridge reads it. It shows only when the device gives that point.
+5. **Power History:** a live chart of battery, grid, solar and home power at the bottom, as Modbus Bridge draws it. The page keeps the last 180 readings, from when it was opened; a reload starts again. The background is shaded by operating mode. **Overlays** adds SoC, ambient and cabinet temperature; **Export** saves the readings as CSV or JSON; **Expand** opens a large view. While the device is unreachable the chart shows a gap. Longer ranges (hours to days) need stored history, which comes later.
 
 ![Dashboard](../images/install/ui-dashboard.png)
 

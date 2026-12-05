@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 LATCHED = "latched"
-FUNCTIONS = ("abs", "min", "max", "lookup")
+FUNCTIONS = ("abs", "min", "max", "lookup", "first")
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _RESERVED = {LATCHED, "true", "false", *FUNCTIONS}
 
@@ -134,11 +134,13 @@ def _check(node: ast.AST, what: str, names: set[str]) -> None:
             _check(part, what, names)
     elif isinstance(node, ast.Call):
         if not isinstance(node.func, ast.Name) or node.func.id not in FUNCTIONS:
-            raise refuse("a call to anything but abs, min, max or lookup")
+            raise refuse("a call to anything but abs, min, max, lookup or first")
         if node.keywords:
             raise refuse("a keyword argument")
         if node.func.id == "abs" and len(node.args) != 1:
             raise RuleError(f"{what}: abs takes one value")
+        if node.func.id == "first" and not node.args:
+            raise RuleError(f"{what}: first takes one or more values")
         if node.func.id in ("min", "max") and len(node.args) < 2:
             raise RuleError(f"{what}: {node.func.id} takes two or more values")
         if node.func.id == "lookup":
@@ -228,6 +230,15 @@ def _eval(node: ast.AST, env: Callable[[str], Any], tables: Mapping[str, Any]) -
             if key not in table:
                 raise EvalError(f"table {node.args[0].id!r} has no entry for {key!r}")
             return table[key]
+        if name == "first":
+            # The first value that is there; no value if none is (rule 8).
+            missing: list[str] = []
+            for arg in node.args:
+                try:
+                    return _eval(arg, env, tables)
+                except Missing as err:
+                    missing.append(err.name)
+            raise Missing(", ".join(missing))
         args = [_eval(a, env, tables) for a in node.args]
         try:
             return {"abs": abs, "min": min, "max": max}[name](*args)
@@ -307,6 +318,8 @@ class Rule:
     inputs: Mapping[str, str]
     formula: Formula
     latch: Formula | None
+    when: Formula | None
+    """A condition on the inputs: false gives no value, and is not an error."""
     tables: Mapping[str, Mapping[Any, Any]]
     values: Mapping[Any, str] | None
     units: str | None
@@ -342,6 +355,7 @@ class Rule:
             "inputs": dict(self.inputs),
             "formula": self.formula.text,
             "latch": None if self.latch is None else self.latch.text,
+            "when": None if self.when is None else self.when.text,
             "tables": {n: [[k, v] for k, v in t.items()] for n, t in self.tables.items()},
             "values": None if self.values is None else [[k, v] for k, v in self.values.items()],
             "units": self.units,
@@ -370,7 +384,7 @@ def _pairs(value: Any, what: str) -> dict[Any, Any]:
 
 def parse_rule(data: Any, layer: str, set_id: str, source: str, key_check: re.Pattern[str]) -> Rule:
     _fields(data, "rule", {"id", "output", "inputs", "formula", "reason"},
-            {"latch", "tables", "values", "units", "label", "source", "total"})  # fmt: skip
+            {"latch", "when", "tables", "values", "units", "label", "source", "total"})  # fmt: skip
     rid = _text(data["id"], "rule id")
     what = f"rule {rid}"
     inputs = data["inputs"]
@@ -386,7 +400,8 @@ def parse_rule(data: Any, layer: str, set_id: str, source: str, key_check: re.Pa
     }
     formula = Formula.compile(data["formula"], f"{what} formula")
     latch = Formula.compile(data["latch"], f"{what} latch") if "latch" in data else None
-    for part in (formula, latch):
+    when = Formula.compile(data["when"], f"{what} when") if "when" in data else None
+    for part in (formula, latch, when):
         if part is not None:
             for table in _table_names(part.tree) - tables.keys():
                 raise RuleError(f"{what}: lookup uses unknown table {table!r}")
@@ -395,7 +410,11 @@ def parse_rule(data: Any, layer: str, set_id: str, source: str, key_check: re.Pa
         values = _pairs(data["values"], f"{what}: values")
         for description in values.values():
             _text(description, f"{what}: value description")
-    names = formula.names | (latch.names if latch else frozenset())
+    names = set(formula.names)
+    for part in (latch, when):
+        names |= part.names if part else frozenset()
+    if when is not None and LATCHED in when.names:
+        raise RuleError(f"{what}: when cannot use 'latched'")
     if latch is not None and LATCHED in latch.names:
         raise RuleError(f"{what}: latch cannot use 'latched'")
     if LATCHED in names and latch is None:
@@ -409,6 +428,7 @@ def parse_rule(data: Any, layer: str, set_id: str, source: str, key_check: re.Pa
         inputs=dict(inputs),
         formula=formula,
         latch=latch,
+        when=when,
         tables=tables,
         values=values,
         units=_text(data["units"], f"{what}: units") if "units" in data else None,
@@ -619,6 +639,11 @@ class RuleEngine:
                     pass
             if rule.latch is not None:
                 trace["latched"] = self.latched.get(rule.id, False)
+            if rule.when is not None:
+                trace["when"] = bool(rule.when.evaluate(env, rule.tables))
+                if not trace["when"]:
+                    self._clear(rule)
+                    return None, trace
             value = rule.formula.evaluate(env, rule.tables)
             if isinstance(value, bool):
                 value = int(value)

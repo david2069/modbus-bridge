@@ -1,6 +1,6 @@
 """Quirk sets: corrections to SunSpec points, held as data (design L2–L5, rule 9).
 
-A quirk-set file names one layer (vendor, model or firmware; the user layer is
+A quirk-set file names one layer (baseline, vendor, model or firmware; the user layer is
 kept for the user's own quirks, see ``user_quirks``), the Model 1 values
 it matches, its source, and its quirks. Each quirk changes one point (or a
 pattern of points): scale, invert, units, label or hide. Higher layers override
@@ -39,13 +39,17 @@ _LOGGER = logging.getLogger(__name__)
 
 FORMAT = "modbus-bridge/quirk-set"
 VERSION = 1
-#: Layers in the order they apply, lowest first (design L2–L4).
-LAYERS = ("vendor", "model", "firmware", "user")
+#: Layers in the order they apply, lowest first (design L1–L5). The baseline layer
+#: matches every device: plain SunSpec, which any higher layer overrides.
+LAYERS = ("baseline", "vendor", "model", "firmware", "user")
+#: The baseline set shipped with the bridge, always loaded (design L1).
+BASELINE_SET = Path(__file__).parent / "quirk_sets" / "baseline-sunspec.json"
 #: The layer kept for the user's own quirks (design L5, 2b); shipped files may not use it.
 USER_LAYER = "user"
 CHANGES = ("scale", "invert", "units", "label", "hide")
 
 _MATCH_FIELDS = {
+    "baseline": (set(), set()),
     "vendor": ({"manufacturer"}, set()),
     "model": ({"manufacturer", "model"}, {"options"}),
     "firmware": ({"manufacturer", "firmware"}, {"model"}),
@@ -69,7 +73,8 @@ def version_numbers(text: str | None) -> tuple[int, ...] | None:
 class Match:
     """The Model 1 values a quirk set applies to."""
 
-    manufacturers: tuple[str, ...]
+    manufacturers: tuple[str, ...] | None
+    """None: every device (the baseline layer)."""
     models: tuple[str, ...] | None = None
     options: tuple[str, ...] | None = None
     firmware_min: tuple[int, ...] | None = None
@@ -78,6 +83,8 @@ class Match:
 
     def accepts(self, identity: DeviceIdentity) -> bool:
         # Exact names only: a guessed match would apply another maker's quirks.
+        if self.manufacturers is None:
+            return True
         if identity.manufacturer not in self.manufacturers:
             return False
         if self.models is not None and identity.model not in self.models:
@@ -261,7 +268,9 @@ def _match(layer: str, data: Any) -> Match:
             raise QuirkError("firmware min and max must contain numbers")
     return Match(
         manufacturers=(
-            (_text(data["manufacturer"], "manufacturer"),)
+            None
+            if "manufacturer" not in data
+            else (_text(data["manufacturer"], "manufacturer"),)
             if isinstance(data["manufacturer"], str)
             else _texts(data["manufacturer"], "manufacturer")
         ),
@@ -318,7 +327,10 @@ def load_sets(paths: Iterable[Path]) -> list[QuirkSet]:
     files: list[Path] = []
     for path in paths:
         path = Path(path)
-        files += sorted(path.glob("*.json")) if path.is_dir() else [path]
+        for file in sorted(path.glob("*.json")) if path.is_dir() else [path]:
+            # The same file named twice (the baseline set and a directory holding it) loads once.
+            if file.resolve() not in {f.resolve() for f in files}:
+                files.append(file)
     sets = [QuirkSet.load(f) for f in files]
     for quirk_set in sets:
         if quirk_set.layer == USER_LAYER:

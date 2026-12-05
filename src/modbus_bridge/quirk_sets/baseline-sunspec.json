@@ -1,0 +1,21 @@
+{
+  "format": "modbus-bridge/quirk-set",
+  "version": 1,
+  "id": "baseline-sunspec",
+  "layer": "baseline",
+  "match": {},
+  "description": "Baseline SunSpec (design L1): neutral labels filled from plain SunSpec models, for any maker. A vendor, model, firmware or user rule with the same output overrides these.",
+  "source": "SunSpec Information Models, github.com/sunspec/models commit 90b4a33 (Apache 2.0): model 120 DERTyp (4 = PV, 82 = PV_STOR, mandatory); models 101-103 W and WH",
+  "rules": [
+    {"id": "base-solar-power", "output": "solar_total_power", "label": "Solar power, total", "units": "W",
+     "inputs": {"w1": "101.W", "w2": "102.W", "w3": "103.W", "der": "120.DERTyp"},
+     "when": "der == 4",
+     "formula": "first(w3, w2, w1)",
+     "reason": "A device whose model 120 says it is a PV inverter (DERTyp 4): its AC output from model 101, 102 or 103 is its solar power. A hybrid (DERTyp 82) or a device without model 120 gives no value, as its AC power is not solar alone."},
+    {"id": "base-solar-energy", "output": "solar_energy_total", "label": "Solar energy, total", "units": "Wh", "total": true,
+     "inputs": {"e1": "101.WH", "e2": "102.WH", "e3": "103.WH", "der": "120.DERTyp"},
+     "when": "der == 4",
+     "formula": "first(e3, e2, e1)",
+     "reason": "Lifetime AC energy of a PV inverter (DERTyp 4) from model 101, 102 or 103, as base-solar-power."}
+  ]
+}

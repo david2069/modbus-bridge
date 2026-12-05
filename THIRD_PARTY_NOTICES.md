@@ -47,3 +47,11 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Commit: `83fbeed418a48b74a57f2facb4f4a438d4f67299`
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/ui/index.html`. The dashboard's layout, card names, row names, colours and state words (Generating, Discharging, Importing…) are followed; the markup and code are written anew, without Alpine or Tailwind. The grid power is SunSpec 701.W, as in franklinwh-modbus `src/franklinwh_modbus/controller.py` (commit `20f117eae1bb088796087e7027cdab6e022a8bc7`).
+
+  The Power History card (Live) follows `templates/tabs/dashboard.html:1091-1260`, `static/js/dashboard_tab.js` (the live buffer of 180 samples, the line colours, the operating-mode shading and grid-mode lines, the CSV and JSON export) and `static/js/app.js:113-149` (the mode colours), at commit `22a050b`; written anew without Alpine.
+
+## 7. Chart.js
+
+- Repo: <https://github.com/chartjs/Chart.js>, version 4.4.7, the file `dist/chart.umd.js`, taken unchanged from franklinwh-modbus-bridge `src/franklinwh_bridge/static/js/chartjs-4.4.7.umd.min.js` (commit `22a050b`). SHA-256 `42f4dbfe70c430ffc22c7128f36cae8d599cac90b8cd37c8f42a59e565e5deb7`.
+- Licence: MIT. "(c) 2024 Chart.js Contributors", as the file's header says; the header is kept.
+- Where it is used here: `src/modbus_bridge/ui/chart-4.4.7.umd.min.js`, served by the bridge at `/ui/chart.js` for the dashboard's Power History chart.

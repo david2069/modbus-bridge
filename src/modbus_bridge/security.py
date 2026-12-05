@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 PRIVATE = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
            "fc00::/7", "fe80::/10", "::1/128"]  # fmt: skip
 #: Always open, whatever the switch: the health check, and the page (it holds no data).
-ALWAYS_PATHS = ("/api/v1/health", "/", "/ui")
+ALWAYS_PATHS = ("/api/v1/health", "/", "/ui", "/ui/chart.js")
 CHOICES = ("on", "off")
 _LOG_EVERY_S = 600.0
 

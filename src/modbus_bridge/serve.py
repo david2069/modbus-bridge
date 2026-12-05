@@ -45,7 +45,7 @@ from .api import create_app
 from .devices import DevicesError, from_args
 from .mqtt_broker import Broker, BrokerError, resolve
 from .pics import PicsProfile
-from .quirks import QuirkError, check_off, check_unique, load_sets
+from .quirks import BASELINE_SET, QuirkError, check_off, check_unique, load_sets
 from .security import CHOICES, SecurityError
 from .security import resolve as resolve_security
 from .service import DeviceService
@@ -226,7 +226,8 @@ def build(args: argparse.Namespace) -> FastAPI:
     security = resolve_security(getattr(args, "security", None), tokens)
     _LOGGER.info("%s", security.describe())
     devices = from_args(args)
-    quirk_sets = load_sets(args.quirks)
+    # The baseline set (design L1) always applies; --quirk-off switches its rules off.
+    quirk_sets = load_sets([BASELINE_SET, *args.quirks])
     write_set = load_write_set()
     connections: dict[tuple[str, int], ModbusConnection] = {}
     locks: dict[tuple[str, int], asyncio.Lock] = {}

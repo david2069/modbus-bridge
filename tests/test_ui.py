@@ -49,3 +49,40 @@ def test_chain_has_model_names(client: TestClient) -> None:  # noqa: F811
 def test_model_with_no_definition_has_no_name() -> None:
     assert model_name(1) == "Common"
     assert model_name(64999) is None
+
+
+def test_chart_library_is_served_by_the_bridge(client: TestClient) -> None:  # noqa: F811
+    """Chart.js 4.4.7 as Modbus Bridge ships it; the page's only script source."""
+    res = client.get("/ui/chart.js")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/javascript")
+    assert "Chart.js v4.4.7" in res.text
+    assert "Released under the MIT License" in res.text
+    page = client.get("/ui").text
+    assert re.findall(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)""", page) == ["/ui/chart.js"]
+
+
+def test_ac_power_card_reads_the_inverter_models(client: TestClient) -> None:  # noqa: F811
+    """A device without 701 (a plain inverter) fills AC Power from model 103, 102 or 101."""
+    page = client.get("/ui").text
+    assert 'return ["103", "102", "101"].map' in page
+    for name in ("PhVphA", "A", "Hz", "PF", "VA", "VAr"):
+        assert f'...inv("{name}")' in page
+
+
+def test_power_history_reads_the_dashboard_points(client: TestClient) -> None:  # noqa: F811
+    """The live chart's series, as Modbus Bridge's Power History card draws them."""
+    page = client.get("/ui").text
+    assert "Power History" in page
+    assert "MAX_LIVE_POINTS = 180" in page
+    for key in (
+        "714.DCW",
+        "701.W",
+        "label.solar_total_power",
+        "label.home_load_power",
+        "713.SoC",
+        "701.TmpAmb",
+        "701.TmpCab",
+        "label.battery_operating_mode",
+    ):
+        assert f'"{key}"' in page
