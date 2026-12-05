@@ -44,3 +44,31 @@ For the Mosquitto add-on, make the user under **Settings → People → Users** 
 The broker's certificate and name are always checked; there is no way to turn the check off. Left out `--mqtt-host`, the publisher asks the Home Assistant Supervisor for the broker; that only works inside a HAOS add-on, which does not exist yet.
 
 The device appears in Home Assistant under **Settings → Devices & services → MQTT**. Measurements (inverter, battery, meter) are enabled; settings and curves are created but disabled, and can be enabled one by one. When the publisher stops, the entities show as unavailable.
+
+## The bridge's own device
+
+Beside each Modbus device, Home Assistant gets one device for the bridge itself, **modbus-bridge**, with two diagnostic entities, as Modbus Bridge and Direct Connect have:
+
+| Entity | What it shows |
+|---|---|
+| **Bridge heartbeat** | The time of the bridge's last sign of life, sent every minute, but only after the bridge's API has answered. A bridge that has stopped or hung shows an old time |
+| **Bridge problem** | On while any device is unreachable, refused or failing; its attributes list each device's state and why. A device you paused is listed, not a problem |
+
+Neither goes unavailable when a device or the bridge is down, so both can still be read then. A separate publisher (`modbus-bridge mqtt`) publishes them too; for a second one against the same bridge, add `--no-bridge-device`.
+
+To be told when the bridge stops, add an automation in Home Assistant (the entity id may differ; check it under the modbus-bridge device):
+
+```yaml
+alias: modbus-bridge stopped
+triggers:
+  - trigger: template
+    value_template: >
+      {{ now() - as_datetime(states('sensor.modbus_bridge_bridge_heartbeat'), now())
+         > timedelta(minutes=5) }}
+actions:
+  - action: persistent_notification.create
+    data:
+      message: "modbus-bridge has sent no heartbeat for 5 minutes."
+```
+
+Home Assistant shows values with a suggested number of decimals for each unit (for example one for %, none for W, two for kWh). Your own setting for an entity in Home Assistant wins.

@@ -200,7 +200,12 @@ def run_records(monkeypatch, fail: str | None = None) -> list[str]:
             finally:
                 started.append(f"{args.device_id} stopped")
 
+    async def fake_bridge(*args, **kwargs) -> None:
+        started.append("bridge device")
+        await asyncio.sleep(60)
+
     monkeypatch.setattr(mqtt, "run", fake_run)
+    monkeypatch.setattr(mqtt, "run_bridge_device", fake_bridge)
     return started
 
 
@@ -213,7 +218,7 @@ def test_one_failing_publisher_stops_all_with_1(tmp_path: Path, monkeypatch) -> 
             "--listen-port", str(free_port()), "--mqtt", "--mqtt-host", "192.0.2.20"]  # fmt: skip
     code = serve.main(argv)
     assert code == 1
-    assert sorted(started) == ["a", "a stopped", "b"]
+    assert sorted(started) == ["a", "a stopped", "b", "bridge device"]
 
 
 def test_separate_publisher_with_two_device_ids(tmp_path: Path, monkeypatch) -> None:
@@ -222,7 +227,7 @@ def test_separate_publisher_with_two_device_ids(tmp_path: Path, monkeypatch) -> 
             "--device-id", "a", "--device-id", "b", "--mqtt-host", "192.0.2.20"]  # fmt: skip
     code = mqtt.main(argv)
     assert code == 0
-    assert started == ["a", "b"]
+    assert sorted(started) == ["a", "b", "bridge device"]
 
 
 def test_publisher_error_names_the_device(monkeypatch) -> None:

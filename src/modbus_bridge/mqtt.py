@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import contextvars
 import json
 import logging
@@ -43,6 +44,7 @@ from typing import Any
 import aiomqtt
 import httpx
 
+from . import bridge_device
 from .mqtt_broker import Broker, BrokerError, resolve
 from .mqtt_publisher import (
     HA_STATUS_TOPIC,
@@ -395,6 +397,55 @@ async def run(
                 await asyncio.sleep(RETRY_SECONDS)
 
 
+async def run_bridge_device(
+    args: argparse.Namespace,
+    connect: Callable[..., Any] = aiomqtt.Client,
+    transport: httpx.AsyncBaseTransport | None = None,
+    broker: Broker | None = None,
+    every: float = bridge_device.HEARTBEAT_SECONDS,
+) -> None:
+    """The bridge's own HA device (``bridge_device``), on its own broker connection.
+
+    The heartbeat is sent only after the API answers, so a hung bridge shows an old time.
+    """
+    broker = await resolve(args) if broker is None else broker
+    headers = {}
+    if args.token_file is not None:
+        headers["Authorization"] = f"Bearer {read_token(args.token_file)}"
+    async with httpx.AsyncClient(headers=headers, timeout=10.0, transport=transport) as http:
+        while True:
+            try:
+                async with connect(
+                    **broker.connect_kwargs(), identifier=f"{args.prefix}_bridge"
+                ) as client:
+                    configs = bridge_device.discovery(args.prefix)
+                    await _publish(client, configs)
+                    await client.subscribe(HA_STATUS_TOPIC, qos=1)
+
+                    async def resend(client: Any = client, configs: Any = configs) -> None:
+                        await _publish(client, configs)
+
+                    listener = asyncio.ensure_future(Inbox(client, resend).run())
+                    try:
+                        while True:
+                            try:
+                                response = await http.get(f"{args.api_url}/api/v1/devices")
+                                response.raise_for_status()
+                                await _publish(
+                                    client, bridge_device.messages(args.prefix, response.json())
+                                )
+                            except httpx.HTTPError as err:
+                                # No heartbeat: HA sees it age (the point of it).
+                                _LOGGER.warning("Bridge heartbeat not sent: API: %s", err)
+                            await asyncio.sleep(every)
+                    finally:
+                        listener.cancel()
+            except aiomqtt.MqttError as err:
+                _LOGGER.warning("Bridge device: MQTT broker lost (%s); retrying in %.0f s",
+                                err, RETRY_SECONDS)  # fmt: skip
+                await asyncio.sleep(RETRY_SECONDS)
+
+
 class PublisherError(RuntimeError):
     """One device's publisher stopped; ``__cause__`` says why."""
 
@@ -420,12 +471,28 @@ async def run_devices(
         except Exception as err:
             raise PublisherError(f"device {device_id}: {err}") from err
 
+    # The bridge's own HA device lives as long as the device publishers, no longer.
+    bridge = None
+    if getattr(args, "bridge_device", False):
+        bridge = asyncio.ensure_future(run_bridge_device(args, connect, transport, broker))
+        bridge.add_done_callback(_report_bridge_end)
     try:
         async with asyncio.TaskGroup() as group:
             for device_id in args.device_id:
                 group.create_task(one(device_id), name=f"mqtt {device_id}")
     except ExceptionGroup as errors:
         raise errors.exceptions[0] from None
+    finally:
+        if bridge is not None:
+            bridge.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await bridge
+
+
+def _report_bridge_end(task: asyncio.Future[None]) -> None:
+    """The bridge device stopping on its own is an error worth a line, never silent."""
+    if not task.cancelled() and task.exception() is not None:
+        _LOGGER.error("Bridge device stopped: %s", task.exception())
 
 
 async def until_stopped(work: Awaitable[None]) -> None:
@@ -490,6 +557,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     add_broker_options(parser)
     parser.add_argument("--prefix", default="modbus_bridge")
     add_log_option(parser)
+    parser.add_argument("--no-bridge-device", dest="bridge_device", action="store_false",
+                        help="no bridge HA device (heartbeat, problem)")  # fmt: skip
     args = parser.parse_args(argv)
     configure_logging(args.log_level)
     try:

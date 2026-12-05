@@ -114,6 +114,7 @@ def publisher_args(args: argparse.Namespace, device_ids: list[str]) -> argparse.
         token_file=args.token_file,
         device_id=device_ids,
         prefix=args.mqtt_prefix,
+        bridge_device=True,
         **{name: getattr(args, name) for name in mqtt.BROKER_OPTIONS},
     )
 

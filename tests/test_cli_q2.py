@@ -168,6 +168,11 @@ def test_failed_publisher_stops_the_bridge_with_1(tmp_path, monkeypatch) -> None
         raise IdentityError("another serial")
 
     monkeypatch.setattr(mqtt, "run", failing)
+
+    async def bridge(*args, **kwargs) -> None:
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(mqtt, "run_bridge_device", bridge)
     code = serve.main(run_args(tmp_path, "--mqtt", "--mqtt-host", "192.0.2.20"))
     assert code == 1
     assert events == ["api closed"]
