@@ -795,7 +795,9 @@ function makeChart(canvas) {
              title: { display: true, text: `Time (${zone()})`, color: muted, font: { size: 10 } }, grid: { color: gridLine } },
         y: { suggestedMin: -max, suggestedMax: max, grid: { color: gridLine },
              ticks: { color: muted, font: { size: 10 }, callback: (v) => (v / 1000).toFixed(1) + " kW" } },
-        y2: { position: "right", display: false, suggestedMin: 0, suggestedMax: 100, grid: { drawOnChartArea: false } },
+        // dashboard_tab.js: the overlays' own 0–100 axis on the right, shown only while one has data.
+        y2: { position: "right", display: false, suggestedMin: 0, suggestedMax: 100, grid: { drawOnChartArea: false },
+              ticks: { color: muted, font: { size: 10 } } },
       },
     },
   });
@@ -807,6 +809,7 @@ function updateCharts() {
     c.data.labels = live.ts.map(hms);
     ["battery", "grid", "solar", "home"].forEach((k, i) => { c.data.datasets[i].data = live[k].slice(); });
     OVERLAYS.forEach(([k], i) => { c.data.datasets[4 + i].data = overlayOn[k] ? live[k].slice() : []; });
+    c.options.scales.y2.display = OVERLAYS.some(([k]) => overlayOn[k] && live[k].some((v) => v !== null));
     c.update("none");
   }
   if (historyEl) historyEl.querySelector(".chart-empty").hidden = live.ts.length > 0;
