@@ -228,6 +228,27 @@
   td.nowrap { white-space: nowrap; }
   .hadev { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; margin: 6px 0 12px; }
   .hadev .k { color: var(--muted); }
+  .qlayout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .qside { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 8px; }
+  .qside button { display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; background: none;
+                  padding: 7px 10px; border-radius: 8px; color: var(--text); font-size: 13px; }
+  .qside button[aria-selected="true"] { background: var(--panel-2); color: var(--accent); font-weight: 600; }
+  .qside button.zero { color: var(--muted); }
+  .qside .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .qitem { border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; background: var(--panel); }
+  .qitem > summary { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 12px; cursor: pointer; }
+  .qitem .qid { font-weight: 600; } .qitem .qsub { color: var(--muted); font-size: 12px; }
+  .qitem .qwhy { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: 12.5px;
+                 overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qitem[open] .qwhy { display: none; }
+  .qfields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 14px; margin: 0; padding: 4px 12px 12px; font-size: 13px; }
+  .qfields dt { color: var(--muted); } .qfields dd { margin: 0; overflow-wrap: anywhere; }
+  @media (max-width: 720px) {
+    .qlayout { grid-template-columns: minmax(0, 1fr); }
+    .qside { flex-direction: row; flex-wrap: wrap; position: static; }
+    .qside button { border: 1px solid var(--line); padding: 4px 9px; font-size: 12px; }
+    .qfields { grid-template-columns: minmax(0, 1fr); } .qfields dd { margin-bottom: 4px; }
+  }
   .hadev .mono { min-width: 0; overflow-wrap: anywhere; }
   .hatable td { font-size: 12.5px; } .hatable td.mono { font-size: 12px; }
   .hatable tr.off td { color: var(--muted); }
@@ -1168,39 +1189,120 @@ function renderPoints() {
   return [el("div", { class: "explorer" }, list, body)];
 }
 
-function itemRows(items, cols) {
-  return items.map((q) => el("tr", null,
-    el("td", { class: "mono id" }, q.id),
-    cols.map((c) => el("td", { class: c === "point" ? "mono" : null }, q[c] === null || q[c] === undefined ? "" : String(q[c]))),
-    el("td", null, el("span", { class: q.state === "failing" ? "missing" : null }, q.state), q.error ? el("div", { class: "small" }, q.error) : null),
-    el("td", { class: "small" }, q.reason || ""),
-    el("td", { class: "small" }, q.source || "")));
-}
+/* Quirks: a side list of kinds with counts, a filter, and short rows that open to show
+   everything (as the Explorer). Built once, so typing in the filter is never interrupted. */
+const QUIRK_KINDS = [["sets", "Quirk sets"], ["quirks", "Quirks"], ["readings", "Raw readings"],
+                     ["rules", "Rules"], ["constants", "Constants"], ["writes", "Write quirks"]];
+let quirkKind = "quirks", quirksEl = null;
+try { quirkKind = localStorage.getItem("modbus-bridge-quirk-kind") || "quirks"; } catch (e) { /* default */ }
+if (!QUIRK_KINDS.some(([k]) => k === quirkKind)) quirkKind = "quirks";
+const quirkView = { q: "", open: new Set() };
 
-function renderQuirks() {
-  if (!quirks) return [el("p", { class: "small" }, "Loading…")];
-  const out = [
-    el("h2", null, "Quirk sets that apply"),
-    quirks.sets.length
-      ? table(["Set", "Layer", "Match", "Source"], quirks.sets.map((s) => el("tr", null,
-          el("td", { class: "mono id" }, s.id), el("td", null, s.layer),
-          el("td", { class: "small" }, JSON.stringify(s.match)), el("td", { class: "small" }, s.source))))
-      : el("p", { class: "small" }, "None."),
-  ];
-  for (const [name, title, cols] of [["quirks", "Quirks", ["point", "layer"]],
-                                     ["readings", "Raw readings", ["point", "address"]],
-                                     ["rules", "Rules", ["point", "label"]],
-                                     ["constants", "Constants", ["name", "value"]],
-                                     ["writes", "Write quirks", ["base", "layer"]]]) {
-    const items = quirks[name] || [];
-    if (!items.length) continue;
-    out.push(el("h2", null, `${title} (${items.length})`),
-             table(["Id", ...cols.map((c) => c[0].toUpperCase() + c.slice(1)), "State", "Reason", "Source"], itemRows(items, cols)));
+const orWords = (v) => (Array.isArray(v) ? v : [v]).map(String).join(" or ");
+/** A set's Match in words: which devices it applies to. */
+function matchWords(m) {
+  if (!m || !Object.keys(m).length) return "Every device (baseline SunSpec rules)";
+  const parts = [];
+  if (m.manufacturer) parts.push(`Made by ${orWords(m.manufacturer)}`);
+  if (m.model) parts.push(`model ${orWords(m.model)}`);
+  if (m.options) parts.push(`options ${orWords(m.options)}`);
+  if (m.firmware) {
+    const { min, max } = m.firmware;
+    parts.push(min && max ? `firmware ${min} to ${max}` : min ? `firmware ${min} or later` : `firmware up to ${max}`);
   }
-  if (quirks.not_matched && quirks.not_matched.length) {
-    out.push(el("p", { class: "small" }, "Sets loaded but not matching this device: " + quirks.not_matched.join(", ")));
+  return parts.join(", ");
+}
+/** What an item is about, shown in its short row. */
+function quirkSubject(kind, q) {
+  if (kind === "sets") return q.layer;
+  if (kind === "constants") return `${q.name} = ${q.value}${q.units ? " " + q.units : ""}`;
+  if (kind === "writes") return `writes at base ${q.base}`;
+  return q.point || "";
+}
+const jsonWords = (v) => (v && typeof v === "object")
+  ? Object.entries(v).map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : x}`).join("; ") : String(v);
+/** The fields of one item, by kind; empty ones are left out. */
+function quirkFields(kind, q) {
+  const f = [];
+  const add = (k, v) => { if (v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)
+                              && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length)) f.push([k, v]); };
+  if (kind === "sets") {
+    add("Applies to", matchWords(q.match)); add("Layer", q.layer);
+  } else {
+    add("Set", q.set ? `${q.set} (${q.layer})` : q.layer);
+    if (kind === "quirks") { add("Point", q.point); add("Changes", jsonWords(q.changes)); }
+    if (kind === "readings") {
+      add("Point", q.point); add("Register", `${q.table} ${q.address}, ${q.type}${q.word_order ? ", " + q.word_order + " word order" : ""}`);
+      if (q.scale !== 1) add("Scale", q.scale); if (q.invert) add("Inverted", "yes");
+      add("Units", q.units); add("Label", q.label);
+      add("No value when", q.unavailable && q.unavailable.join(", ")); if (q.total) add("Lifetime total", "yes");
+    }
+    if (kind === "rules") {
+      add("Point", q.point); add("Label", q.label); add("Units", q.units);
+      add("Inputs", q.inputs && Object.entries(q.inputs).map(([k, v]) => `${k} = ${v}`).join("; "));
+      add("Formula", q.formula); add("Latch", q.latch); add("When", q.when);
+      add("Tables", q.tables && Object.keys(q.tables).length ? jsonWords(q.tables) : null);
+      add("Values", q.values && jsonWords(q.values)); if (q.total) add("Lifetime total", "yes");
+    }
+    if (kind === "constants") { add("Name", q.name); add("Value", `${q.value}${q.units ? " " + q.units : ""}`); }
+    if (kind === "writes") add("Write base", q.base);
+    add("State", q.state); add("Error", q.error);
   }
-  return out;
+  add("Reason", q.reason); add("Source", q.source);
+  return f;
+}
+function quirkItems(kind) {
+  if (!quirks) return [];
+  const items = quirks[kind] || [];
+  const q = quirkView.q.toLowerCase();
+  return q ? items.filter((i) => JSON.stringify(i).toLowerCase().includes(q)) : items;
+}
+function buildQuirks() {
+  const q = el("input", { type: "search", placeholder: "Filter: id, point, reason, source…", "aria-label": "Filter quirks" });
+  q.addEventListener("input", () => { quirkView.q = q.value; drawQuirks(); });
+  return el("div", { class: "qlayout" },
+    el("div", { class: "qside", role: "tablist", "aria-label": "Kinds" }),
+    el("div", { class: "qmain" }, el("div", { class: "lfilter" }, q), el("p", { class: "small qcount" }),
+      el("div", { class: "qlist" }), el("p", { class: "small qnot" })));
+}
+function drawQuirks() {
+  if (!quirksEl) quirksEl = buildQuirks();
+  const side = quirksEl.querySelector(".qside");
+  side.replaceChildren(...QUIRK_KINDS.map(([k, label]) => {
+    const all = quirks ? (quirks[k] || []).length : 0, shown = quirkItems(k).length;
+    const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === quirkKind), class: all ? null : "zero" },
+      el("span", null, label), el("span", { class: "n" }, quirkView.q && shown !== all ? `${shown}/${all}` : String(all)));
+    b.addEventListener("click", () => {
+      quirkKind = k; try { localStorage.setItem("modbus-bridge-quirk-kind", k); } catch (e) { /* this view only */ }
+      drawQuirks();
+    });
+    return b;
+  }));
+  const list = quirksEl.querySelector(".qlist");
+  if (!quirks) { list.replaceChildren(el("p", { class: "small" }, "Loading…")); return quirksEl; }
+  const items = quirkItems(quirkKind), total = (quirks[quirkKind] || []).length;
+  const label = QUIRK_KINDS.find(([k]) => k === quirkKind)[1];
+  quirksEl.querySelector(".qcount").textContent = total
+    ? `${label}: ${items.length === total ? total : `${items.length} of ${total}`}. Open a row for its reason, source and details.`
+    : `No ${label.toLowerCase()} apply to this device.`;
+  list.replaceChildren(...items.map((i) => {
+    const key = `${quirkKind}:${i.id}`;
+    const state = quirkKind === "sets" ? null : i.state;
+    const d = el("details", { class: "qitem" },
+      el("summary", null,
+        el("span", { class: "mono qid" }, i.id),
+        el("span", { class: "mono qsub" }, quirkSubject(quirkKind, i)),
+        state ? el("span", { class: "pill " + (state === "active" ? "ok" : state === "failing" ? "bad" : "warn") }, state) : null,
+        el("span", { class: "qwhy" }, quirkKind === "sets" ? matchWords(i.match) : (i.reason || ""))),
+      el("dl", { class: "qfields" }, ...quirkFields(quirkKind, i).flatMap(([k, v]) =>
+        [el("dt", null, k), el("dd", { class: ["Point", "Register", "Formula", "Latch", "Inputs", "Changes", "Name"].includes(k) ? "mono" : null }, String(v))])));
+    d.open = quirkView.open.has(key);
+    d.addEventListener("toggle", () => { if (d.open) quirkView.open.add(key); else quirkView.open.delete(key); });
+    return d;
+  }));
+  quirksEl.querySelector(".qnot").textContent = quirkKind === "sets" && quirks.not_matched && quirks.not_matched.length
+    ? "Sets loaded but not matching this device: " + quirks.not_matched.join(", ") : "";
+  return quirksEl;
 }
 
 function renderAudit() {
@@ -1546,7 +1648,8 @@ function render() {
   // The Logs tab stays in place, so the search box keeps its cursor while lines come in.
   if (tab === "logs" && logsEl && logsEl.parentNode === $("panel")) { drawLogs(); return; }
   if (tab === "ha" && haEl && haEl.parentNode === $("panel")) { drawHa(); return; }
-  const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
+  if (tab === "quirks" && quirksEl && quirksEl.parentNode === $("panel")) { drawQuirks(); return; }
+  const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? [drawQuirks()]
     : tab === "settings" ? renderSettings() : tab === "ha" ? [drawHa()] : [drawLogs()];
   $("panel").replaceChildren(...parts);
   if (tab === "dashboard") attachChart();

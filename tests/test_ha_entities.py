@@ -38,3 +38,10 @@ def test_entities_match_the_discovery_configs(client: TestClient) -> None:  # no
 def test_page_has_the_home_assistant_tab(client: TestClient) -> None:  # noqa: F811
     page = client.get("/ui").text
     assert 'data-tab="ha"' in page and "/ha-entities" in page
+
+
+def test_page_has_the_quirks_side_list(client: TestClient) -> None:  # noqa: F811
+    page = client.get("/ui").text
+    assert "function drawQuirks()" in page and "function matchWords(" in page
+    for label in ("Quirk sets", "Quirks", "Raw readings", "Rules", "Constants", "Write quirks"):
+        assert f'"{label}"]' in page
