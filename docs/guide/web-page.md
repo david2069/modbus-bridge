@@ -37,3 +37,5 @@ The **Logs** tab is built as Modbus Bridge's, with five sub-tabs:
 A restart clears the App log, Modbus and Integrations lines: they are not stored on disk yet.
 
 The **Settings** tab has an **MQTT** section. Without `--mqtt` it says MQTT is off and how to turn it on. With it, it shows the broker (never the password), the topic and discovery prefixes, and for each device whether it is connected, since when, the messages sent, the last publish, reconnects and the last error. The settings are changed with the `--mqtt` options for now.
+
+The **Home Assistant** tab lists every entity this bridge sends Home Assistant for the device, built by the publisher's own code: entity name, point, unique id, device class and state class, unit, decimals, whether it is enabled by default, and the state sent now. **Show topics** adds the MQTT topics. Filter by text, or show only the entities enabled or disabled by default, the diagnostic ones, or those with no value now (unavailable in HA). The HA device it belongs to is shown at the top.

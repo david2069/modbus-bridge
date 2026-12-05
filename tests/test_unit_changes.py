@@ -68,8 +68,8 @@ def test_publisher_resends_config_only_when_it_changes() -> None:
 
 def test_kw_and_kwh_classes() -> None:
     kw = sensor_classes(point("label.load", 2.0, units="kW", sunspec_type="rule"))
-    assert kw == {"unit_of_measurement": "kW", "device_class": "power",
-                  "state_class": "measurement"}  # fmt: skip
+    assert kw == {"unit_of_measurement": "kW", "suggested_display_precision": 2,
+                  "device_class": "power", "state_class": "measurement"}  # fmt: skip
     kwh = point("label.e", 1.5, units="kWh", sunspec_type="rule") | {"total": True}
     assert sensor_classes(kwh)["device_class"] == "energy"
     assert sensor_classes(kwh)["state_class"] == "total_increasing"

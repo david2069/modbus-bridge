@@ -226,6 +226,11 @@
   .setting label { font-weight: 600; }
   .setting input[type="text"] { flex: 1 1 220px; min-width: 0; }
   td.nowrap { white-space: nowrap; }
+  .hadev { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; margin: 6px 0 12px; }
+  .hadev .k { color: var(--muted); }
+  .hadev .mono { min-width: 0; overflow-wrap: anywhere; }
+  .hatable td { font-size: 12.5px; } .hatable td.mono { font-size: 12px; }
+  .hatable tr.off td { color: var(--muted); }
   /* Table text wraps at spaces only; a word too long makes its column wider, never split. */
   .wrap td, .wrap th { overflow-wrap: normal; word-break: normal; padding-left: 7px; padding-right: 7px; }
   /* The key stays in sight while the table scrolls sideways. */
@@ -246,6 +251,7 @@
     <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
     <button type="button" role="tab" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Explorer</button>
     <button type="button" role="tab" data-tab="quirks" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>Quirks</button>
+    <button type="button" role="tab" data-tab="ha" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home Assistant</button>
     <button type="button" role="tab" data-tab="logs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Logs</button>
     <button type="button" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
   </nav>
@@ -1363,6 +1369,61 @@ function renderWrites() {
     el("td", { class: "small mono" }, detail(e)))))];
 }
 
+/* Home Assistant (Modbus Bridge's HA Entities page, static/js/ha_entities_tab.js): every
+   entity this bridge sends HA for the device, built by the publisher's own code. */
+let haData = null, haEl = null;
+const haView = { q: "", show: "all", topics: false };
+function buildHa() {
+  const q = el("input", { type: "search", placeholder: "Filter entities, points or ids…", "aria-label": "Filter entities" });
+  q.addEventListener("input", () => { haView.q = q.value; drawHa(); });
+  const show = el("select", { "aria-label": "Show" },
+    [["all", "All entities"], ["on", "Enabled by default"], ["off", "Disabled by default"], ["diag", "Diagnostic"], ["none", "No value now"]]
+      .map(([v, t]) => el("option", { value: v }, t)));
+  show.addEventListener("change", () => { haView.show = show.value; drawHa(); });
+  const topics = el("input", { type: "checkbox" });
+  topics.addEventListener("change", () => { haView.topics = topics.checked; drawHa(); });
+  return el("div", { class: "ha" }, el("div", { class: "head" }),
+    el("div", { class: "lfilter" }, q, show, el("label", null, topics, "Show topics")),
+    el("p", { class: "small count" }), el("div", { class: "wrap hatable" }));
+}
+function drawHa() {
+  if (!haEl) haEl = buildHa();
+  const head = haEl.querySelector(".head");
+  if (!haData) { head.replaceChildren(el("p", { class: "small" }, "Loading…")); return haEl; }
+  if (haData.error) { head.replaceChildren(el("p", { class: "note" }, haData.error)); return haEl; }
+  const d = haData.device;
+  head.replaceChildren(
+    el("p", { class: haData.publishing ? "small" : "note" }, haData.publishing
+      ? "This bridge publishes these entities to Home Assistant over MQTT (Settings → MQTT shows the connection)."
+      : "MQTT is off for this bridge (no --mqtt), so these are the entities Home Assistant would get. A publisher run on its own sends the same."),
+    el("div", { class: "hadev" },
+      ...[["HA device", d.name], ["Identifiers", d.identifiers.join(", ")], ["Manufacturer", d.manufacturer],
+          ["Model", d.model], ["Firmware", d.sw_version || "—"], ["Device availability", haData.availability_topic]]
+        .flatMap(([k, v]) => [el("span", { class: "k" }, k), el("span", { class: "mono" }, v)])));
+  const all = haData.entities;
+  const q = haView.q.toLowerCase();
+  const rows = all.filter((e) => (haView.show === "all" || (haView.show === "on" && e.enabled_by_default)
+      || (haView.show === "off" && !e.enabled_by_default) || (haView.show === "diag" && e.category === "diagnostic")
+      || (haView.show === "none" && e.state === null))
+    && (!q || [e.name, e.key, e.unique_id].some((t) => t.toLowerCase().includes(q))));
+  const on = all.filter((e) => e.enabled_by_default).length;
+  haEl.querySelector(".count").textContent =
+    `${rows.length} of ${all.length} entities shown; ${on} enabled by default, ${all.length - on} disabled by default, `
+    + `${all.filter((e) => e.category === "diagnostic").length} diagnostic, ${all.filter((e) => e.state === null).length} with no value now (unavailable in HA).`;
+  const cols = ["Entity name", "Point", "Unique id", "Class", "Unit", "Decimals", "Enabled", "State sent", ...(haView.topics ? ["State topic", "Config topic"] : [])];
+  haEl.querySelector(".hatable").replaceChildren(el("table", null,
+    el("thead", null, el("tr", null, cols.map((c) => el("th", null, c)))),
+    el("tbody", null, rows.map((e) => el("tr", { class: e.enabled_by_default ? null : "off" },
+      el("td", null, e.name, e.category ? el("span", { class: "small" }, ` · ${e.category}`) : null),
+      el("td", { class: "mono" }, e.key), el("td", { class: "mono" }, e.unique_id),
+      el("td", { class: "small" }, [e.device_class, e.state_class].filter(Boolean).join(" · ") || "—"),
+      el("td", null, e.unit || ""), el("td", { class: "num" }, e.precision ?? ""),
+      el("td", null, e.enabled_by_default ? "yes" : "no"),
+      el("td", { class: "mono" }, e.state === null ? "unavailable" : e.state),
+      ...(haView.topics ? [el("td", { class: "mono small" }, e.state_topic), el("td", { class: "mono small" }, e.config_topic)] : []))))));
+  return haEl;
+}
+
 /** MQTT (Modbus Bridge Settings, MQTT Broker): the in-process publisher's broker and state,
  *  read only. The password is never sent to the page. */
 let mqttInfo = null;
@@ -1484,8 +1545,9 @@ function render() {
   if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason"].includes(document.activeElement.id)) return;
   // The Logs tab stays in place, so the search box keeps its cursor while lines come in.
   if (tab === "logs" && logsEl && logsEl.parentNode === $("panel")) { drawLogs(); return; }
+  if (tab === "ha" && haEl && haEl.parentNode === $("panel")) { drawHa(); return; }
   const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
-    : tab === "settings" ? renderSettings() : [drawLogs()];
+    : tab === "settings" ? renderSettings() : tab === "ha" ? [drawHa()] : [drawLogs()];
   $("panel").replaceChildren(...parts);
   if (tab === "dashboard") attachChart();
 }
@@ -1523,6 +1585,7 @@ async function refresh() {
         try { audit = await get(`/devices/${dev}/user-quirks/audit`); }
         catch (e) { if (e.status === 409) audit = { off: true }; else throw e; }
       }
+      if (tab === "ha") haData = await get(`/devices/${dev}/ha-entities`);
       if (tab === "logs" && logsSection === "writes") controlLog = await get(`/devices/${dev}/control-log`);
     }
     if (tab === "logs" && !["writes", "audit"].includes(logsSection) && (logView.auto || !logsData)) {
