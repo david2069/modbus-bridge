@@ -19,5 +19,8 @@ curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8
 | `/devices/{id}/registers?address=N&count=C` | Registers exactly as the device gives them, with no quirk |
 | `/devices/{id}/events` | A stream of changes (server-sent events) |
 | `/devices/{id}/user-quirks` | Your own quirks, and their audit log |
+| `/devices/{id}/control-log` | Every write, refusal and change of "Allow writes" (needs `--settings`) |
+| `/logs` | The bridge's recent log lines (the latest 2000 since it started), oldest first |
+| `/logs/export?format=text\|json` | The same, filtered by `level`, `source`, `device`, `search`, with serials and IP addresses masked |
 
 The full list is at <http://127.0.0.1:8080/docs> while the bridge runs.

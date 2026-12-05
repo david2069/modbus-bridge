@@ -1,0 +1,153 @@
+"""The bridge's recent log lines in memory, for the web page's Logs tab.
+
+Modelled on franklinwh-modbus-bridge 22a050b: ``main.py`` ``LogBufferHandler``
+(a ring of entries with time, level, logger name, message and gateway id),
+``api/admin.py`` ``GET /logs`` and ``support/log_export.py`` (the export, with
+serials and IP addresses masked) (MIT). Modbus Bridge also keeps the lines in
+SQLite; this bridge has no store yet, so the lines are lost on a restart.
+"""
+
+from __future__ import annotations
+
+import collections
+import datetime as dt
+import json
+import logging
+import re
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+#: Lines kept. Modbus Bridge keeps 500 in memory and the rest in its database; with no
+#: database here, the Logs tab's own limit (2000, logs_tab.js) is kept in memory.
+SIZE = 2000
+#: "Device <id>: …" names the device, as Modbus Bridge's "Gateway <id>:". Only this strict
+#: form: a looser guess filed "Gateway demo started (MOCK)" under a made-up id (MB 0.2.40).
+_DEVICE_PREFIX = re.compile(r"Device ([A-Za-z0-9_.-]+):")
+_IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+SERIAL, IP = "<SERIAL>", "<IP>"
+SCHEMA_VERSION = 1
+
+
+class LogBuffer(logging.Handler):
+    """A ring of the latest log entries."""
+
+    def __init__(self, size: int = SIZE) -> None:
+        super().__init__()
+        self.entries: collections.deque[dict[str, Any]] = collections.deque(maxlen=size)
+        self.total = 0
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # A secret goes to the console only, never to the Logs tab (MB #460).
+        if getattr(record, "console_only", False):
+            return
+        try:
+            message = record.getMessage()
+            if record.exc_info and record.exc_text is None:
+                record.exc_text = logging.Formatter().formatException(record.exc_info)
+            if record.exc_text:
+                message = f"{message}\n{record.exc_text}"
+            found = _DEVICE_PREFIX.match(message)
+            self.entries.append({
+                "ts": record.created,
+                "level": record.levelname,
+                "name": record.name,
+                "message": message,
+                "device": getattr(record, "device_id", "") or (found.group(1) if found else ""),
+            })  # fmt: skip
+            self.total += 1
+        except Exception:  # noqa: BLE001 - a log handler must never raise
+            self.handleError(record)
+
+    def lines(self, limit: int = SIZE) -> list[dict[str, Any]]:
+        """Oldest first, as Modbus Bridge's ``GET /logs`` returns them."""
+        return list(self.entries)[-limit:]
+
+
+def install(level: int | str) -> LogBuffer:
+    """Add one buffer to the root logger (once), at the bridge's log level."""
+    root = logging.getLogger()
+    for handler in root.handlers:
+        if isinstance(handler, LogBuffer):
+            return handler
+    buffer = LogBuffer()
+    buffer.setLevel(level if isinstance(level, int) else level.upper())
+    root.addHandler(buffer)
+    return buffer
+
+
+def mask(text: str, known: Mapping[str, str]) -> str:
+    """Known serials and hosts first, then any IPv4 address except loopback (log_export.py)."""
+    for value in sorted(known, key=len, reverse=True):
+        text = text.replace(value, known[value])
+    return _IPV4.sub(lambda m: m.group(0) if m.group(0).startswith("127.") else IP, text)
+
+
+def known_identifiers(devices: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """Each device's serial (and its last 8 characters) and host → its placeholder."""
+    known: dict[str, str] = {}
+    for device in devices:
+        serial = str(device.get("serial") or "").strip()
+        if len(serial) >= 4:
+            known[serial] = SERIAL
+            if len(serial) > 8:
+                known[serial[-8:]] = SERIAL
+        host = str(device.get("host") or "").strip()
+        if len(host) >= 3 and not host.startswith("127.") and host != "localhost":
+            known[host] = IP
+    return known
+
+
+def select(
+    lines: Iterable[Mapping[str, Any]],
+    *,
+    level: str | None = None,
+    source: str | None = None,
+    device: str | None = None,
+    search: str | None = None,
+) -> list[Mapping[str, Any]]:
+    """The Logs tab's filter, as logs_tab.js applies it."""
+    out = []
+    for line in lines:
+        if level and line["level"] != level:
+            continue
+        if source and line["name"] != source:
+            continue
+        if device and line.get("device") != device and f"Device {device}" not in line["message"]:
+            continue
+        if search and search.lower() not in line["message"].lower():
+            continue
+        out.append(line)
+    return out
+
+
+def _local(ts: float) -> str:
+    return dt.datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+
+
+def export(
+    lines: list[Mapping[str, Any]],
+    known: Mapping[str, str],
+    filters: Mapping[str, Any],
+    version: str,
+    fmt: str,
+) -> str:
+    """The lines as text or JSON, serials and IP addresses masked."""
+    rows = [
+        {"ts": line["ts"], "time": _local(line["ts"]), "level": line["level"],
+         "source": line["name"], "device": line.get("device") or "",
+         "message": mask(line["message"], known)}
+        for line in lines
+    ]  # fmt: skip
+    head = {"schema_version": SCHEMA_VERSION, "bridge_version": version,
+            "exported": _local(dt.datetime.now().timestamp()),
+            "filters": {k: v for k, v in filters.items() if v}, "count": len(rows),
+            "masked": "serials and IP addresses"}  # fmt: skip
+    if fmt == "json":
+        return json.dumps({**head, "logs": rows}, indent=2, ensure_ascii=False) + "\n"
+    filters_text = json.dumps(head["filters"])
+    out = [
+        f"# modbus-bridge {version} log, exported {head['exported']}",
+        f"# {len(rows)} lines; filters: {filters_text}; serials and IP addresses masked",
+    ]
+    out += [f"{r['time']} {r['level']:<8} {r['source']}: {r['message']}" for r in rows]
+    return "\n".join(out) + "\n"

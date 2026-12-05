@@ -137,6 +137,27 @@
   .history .ctl, details.menu > summary { font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
   .history .range { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
   details.menu { position: relative; }
+  /* Logs tab (Modbus Bridge templates/tabs/logs.html): sub-tabs, level chips, filter bar, table. */
+  .subtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .subtabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+                    padding: 6px 12px; font-size: 13px; color: var(--muted); margin-bottom: -1px; }
+  .subtabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--accent); }
+  .lchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .lchip { display: flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; }
+  .lchip.zero { opacity: .55; color: var(--muted); }
+  .lchip.on { box-shadow: 0 0 0 1px currentColor; }
+  .lchip .n { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+  .lv-DEBUG { color: var(--muted); } .lv-INFO { color: var(--ok); } .lv-WARNING { color: var(--warn); }
+  .lv-ERROR, .lv-CRITICAL { color: var(--bad); }
+  .lfilter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; font-size: 12px; }
+  .lfilter input[type=search] { flex: 1 1 200px; min-width: 0; }
+  .lfilter label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  .logtable { max-height: calc(100vh - 330px); overflow: auto; }
+  .logtable td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; vertical-align: top; }
+  .logtable td.msg { white-space: pre-wrap; word-break: break-word; }
+  .logtable td.src { color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  .lpager { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; font-size: 12px; color: var(--muted); }
+  @media (max-width: 700px) { .logtable .src, .logtable .lvl { display: none; } }
   details.menu > summary { list-style: none; cursor: pointer; color: var(--muted); }
   details.menu > summary::-webkit-details-marker { display: none; }
   details.menu[open] > summary, details.menu.on > summary { color: var(--accent); border-color: var(--accent); }
@@ -225,7 +246,7 @@
     <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
     <button type="button" role="tab" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Explorer</button>
     <button type="button" role="tab" data-tab="quirks" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>Quirks</button>
-    <button type="button" role="tab" data-tab="audit" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Audit log</button>
+    <button type="button" role="tab" data-tab="logs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Logs</button>
     <button type="button" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
   </nav>
   <div class="side-foot">
@@ -1188,6 +1209,160 @@ function renderAudit() {
       el("td", { class: "small" }, e.reason || ""))))];
 }
 
+/* Logs tab (Modbus Bridge templates/tabs/logs.html and static/js/logs_tab.js, 22a050b):
+   sub-tabs; level chips with counts; search, level, source and device filters; Auto
+   refresh; export as text or JSON (masked by the bridge); newest first, 100 a page. */
+const LOG_SECTIONS = [["app", "App log"], ["modbus", "Modbus"], ["integrations", "Integrations"],
+                      ["writes", "Writes"], ["audit", "Audit"]];
+const LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
+/* The loggers each sub-tab shows; the App log shows them all, as Modbus Bridge's. */
+const LOG_SOURCES = {
+  modbus: /^(tmodbus|pymodbus|modbus_connection)(\.|$)|^modbus_bridge\.(poller|poll|service|sunspec|implemented|raw|probe|pics|writes)$/,
+  integrations: /^(aiomqtt|httpx|uvicorn)(\.|$)|^modbus_bridge\.(mqtt|mqtt_publisher|mqtt_broker)$/,
+};
+let logsSection = "app";
+try { logsSection = localStorage.getItem("modbus-bridge-logs-section") || "app"; } catch (e) { /* default */ }
+if (!LOG_SECTIONS.some(([k]) => k === logsSection)) logsSection = "app";
+let logsData = null, controlLog = null, logsEl = null;
+const logView = { search: "", level: "", source: "", device: "", auto: true, page: 0, size: 100 };
+
+const shortSource = (name) => String(name || "").replace(/^modbus_bridge\./, "");
+function logTime(ts) {
+  const ms = ts * 1000, d = new Date(ms), now = new Date();
+  return d.toDateString() === now.toDateString() ? hms(ms) : stamp(ms);
+}
+function sectionLines() {
+  const all = (logsData && logsData.logs) || [];
+  const only = LOG_SOURCES[logsSection];
+  return only ? all.filter((e) => only.test(e.name)) : all;
+}
+function filteredLines() {
+  const q = logView.search.toLowerCase();
+  return sectionLines().filter((e) => (!logView.level || e.level === logView.level)
+    && (!logView.source || e.name === logView.source)
+    && (!logView.device || e.device === logView.device || e.message.includes(`Device ${logView.device}`))
+    && (!q || e.message.toLowerCase().includes(q))).reverse();
+}
+
+async function exportLogs(format) {
+  const params = new URLSearchParams({ format });
+  for (const k of ["level", "source", "device", "search"]) if (logView[k]) params.set(k, logView[k]);
+  try {
+    const res = await fetch(`${API}/logs/export?${params}`, { headers: auth(), cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status}`);
+    const a = el("a", { href: URL.createObjectURL(await res.blob()),
+                        download: `modbus_bridge_log.${format === "json" ? "json" : "txt"}` });
+    document.body.append(a); a.click(); a.remove();
+  } catch (e) { fail("Log export failed: " + e.message); }
+}
+
+/** Built once and kept, so typing in the search box is never interrupted by a redraw. */
+function buildLogs() {
+  const search = el("input", { type: "search", placeholder: "Search messages…", "aria-label": "Search messages" });
+  search.addEventListener("input", () => { logView.search = search.value; logView.page = 0; drawLogs(); });
+  const level = el("select", { "aria-label": "Level" }, el("option", { value: "" }, "All levels"),
+    LEVELS.map((l) => el("option", { value: l }, l)));
+  level.addEventListener("change", () => { logView.level = level.value; logView.page = 0; drawLogs(); });
+  const source = el("select", { "aria-label": "Source", class: "srcsel" });
+  source.addEventListener("change", () => { logView.source = source.value; logView.page = 0; drawLogs(); });
+  const device = el("select", { "aria-label": "Device", class: "devsel" });
+  device.addEventListener("change", () => { logView.device = device.value; logView.page = 0; drawLogs(); });
+  const auto = el("input", { type: "checkbox", checked: "checked" });
+  auto.addEventListener("change", () => { logView.auto = auto.checked; if (auto.checked) refresh(); });
+  const btn = (text, fn, title) => { const b = el("button", { type: "button", title }, text); b.addEventListener("click", fn); return b; };
+  const size = el("select", { "aria-label": "Lines a page" }, [50, 100, 200, 500].map((n) => el("option", { value: n }, n)));
+  size.value = "100";
+  size.addEventListener("change", () => { logView.size = Number(size.value); logView.page = 0; drawLogs(); });
+  const tabs = el("div", { class: "subtabs", role: "tablist" }, LOG_SECTIONS.map(([k, label]) => {
+    const b = el("button", { type: "button", role: "tab", "data-section": k }, label);
+    b.addEventListener("click", () => {
+      logsSection = k; logView.page = 0; logView.source = "";
+      try { localStorage.setItem("modbus-bridge-logs-section", k); } catch (e) { /* this view only */ }
+      drawLogs(); refresh();
+    });
+    return b;
+  }));
+  const lines = el("div", { class: "lines" },
+    el("div", { class: "lchips" }),
+    el("div", { class: "lfilter" }, search, level, source, device,
+      el("label", { title: "Fetch new lines at each refresh" }, auto, "Auto"),
+      btn("Refresh", () => refresh()),
+      btn("Export text", () => exportLogs("text"), "The lines this filter shows, as text. Serials and IP addresses are masked."),
+      btn("Export JSON", () => exportLogs("json"), "The lines this filter shows, as JSON. Serials and IP addresses are masked.")),
+    el("p", { class: "small note" }),
+    el("div", { class: "wrap logtable" }),
+    el("div", { class: "lpager" }, el("span", { class: "count" }),
+      el("span", null, btn("Prev", () => { if (logView.page > 0) { logView.page--; drawLogs(); } }),
+        " ", el("span", { class: "pageno" }), " ",
+        btn("Next", () => { logView.page++; drawLogs(); }), " ", size)));
+  return el("div", { class: "logs" }, tabs, lines, el("div", { class: "other" }));
+}
+
+function drawLogs() {
+  if (!logsEl) logsEl = buildLogs();
+  for (const b of logsEl.querySelectorAll(".subtabs button")) b.setAttribute("aria-selected", String(b.dataset.section === logsSection));
+  const isLines = !["writes", "audit"].includes(logsSection);
+  logsEl.querySelector(".lines").hidden = !isLines;
+  const other = logsEl.querySelector(".other");
+  if (!isLines) { other.replaceChildren(...(logsSection === "audit" ? renderAudit() : renderWrites())); return logsEl; }
+  other.replaceChildren();
+  if (!logsData) { logsEl.querySelector(".logtable").replaceChildren(el("p", { class: "small" }, "Loading…")); return logsEl; }
+  const base = sectionLines();
+  const counts = Object.fromEntries(LEVELS.map((l) => [l, 0]));
+  for (const e of base) if (e.level in counts) counts[e.level]++;
+  logsEl.querySelector(".lchips").replaceChildren(...LEVELS.map((l) => {
+    const c = el("button", { type: "button", class: `lchip lv-${l}` + (counts[l] ? "" : " zero") + (logView.level === l ? " on" : ""),
+                            title: `Filter to ${l}` }, el("span", null, l), el("span", { class: "n" }, counts[l]));
+    c.addEventListener("click", () => { logView.level = logView.level === l ? "" : l; logView.page = 0;
+      logsEl.querySelector(".lfilter select").value = logView.level; drawLogs(); });
+    return c;
+  }));
+  const fill = (sel, first, values, current, show = (v) => v) => {
+    const now = [first, ...values].join("|");
+    if (sel.dataset.now !== now) {
+      sel.replaceChildren(el("option", { value: "" }, first), ...values.map((v) => el("option", { value: v }, show(v))));
+      sel.dataset.now = now;
+    }
+    sel.value = current;
+  };
+  fill(logsEl.querySelector(".srcsel"), "All sources", [...new Set(base.map((e) => e.name))].sort(), logView.source, shortSource);
+  const devsel = logsEl.querySelector(".devsel");
+  fill(devsel, "All devices", devices.map((d) => d.id), logView.device);
+  devsel.hidden = devices.length < 2;  // as Modbus Bridge: only with several devices
+  const rows = filteredLines();
+  const pages = Math.max(1, Math.ceil(rows.length / logView.size));
+  logView.page = Math.min(logView.page, pages - 1);
+  const shown = rows.slice(logView.page * logView.size, (logView.page + 1) * logView.size);
+  logsEl.querySelector(".note").textContent = logsData.total > logsData.kept
+    ? `The latest ${logsData.kept} lines since the bridge started are kept in memory (${logsData.total} logged); older lines and lines from before a restart are not kept yet.`
+    : "Lines since the bridge started, kept in memory; a restart clears them.";
+  logsEl.querySelector(".logtable").replaceChildren(shown.length
+    ? el("table", null,
+        el("thead", null, el("tr", null, el("th", null, `Time (${zone()})`), el("th", { class: "lvl" }, "Level"),
+          el("th", { class: "src" }, "Source"), el("th", null, "Message"))),
+        el("tbody", null, shown.map((e) => el("tr", null,
+          el("td", { title: stamp(e.ts * 1000) }, logTime(e.ts)),
+          el("td", { class: `lvl lv-${e.level}` }, e.level),
+          el("td", { class: "src", title: e.name }, shortSource(e.name)),
+          el("td", { class: "msg" + (e.level === "WARNING" ? " lv-WARNING" : e.level === "ERROR" || e.level === "CRITICAL" ? " lv-ERROR" : "") }, e.message)))))
+    : el("p", { class: "small" }, base.length ? "No lines match this filter." : "No lines yet."));
+  logsEl.querySelector(".count").textContent = `${rows.length} entries`;
+  logsEl.querySelector(".pageno").textContent = `${logView.page + 1} / ${pages}`;
+  return logsEl;
+}
+
+/** Writes: the control log (writes.py ControlLog), as Modbus Bridge's "Battery-control writes". */
+function renderWrites() {
+  if (!controlLog) return [el("p", { class: "small" }, "Loading…")];
+  if (controlLog.off) return [el("p", { class: "small" }, `No write log for this device: writes are ${controlLog.why}.`)];
+  if (!controlLog.entries.length) return [el("p", { class: "small" }, "No writes recorded yet.")];
+  const detail = (e) => Object.entries(e).filter(([k]) => !["time", "who", "action"].includes(k))
+    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("; ");
+  return [table(["Time", "Who", "Action", "Detail"], controlLog.entries.slice().reverse().map((e) => el("tr", null,
+    el("td", { class: "mono" }, e.time), el("td", null, e.who), el("td", null, e.action),
+    el("td", { class: "small mono" }, detail(e)))))];
+}
+
 /** The Modbus client part of the Settings tab (Q7a): its state, pause, resume, restart. */
 function renderClient() {
   if (!client) return [];
@@ -1281,8 +1456,10 @@ function render() {
   $("filter-row").classList.toggle("hidden", tab !== "points");
   // Do not redraw under someone typing a reason: it would take the cursor away.
   if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason"].includes(document.activeElement.id)) return;
+  // The Logs tab stays in place, so the search box keeps its cursor while lines come in.
+  if (tab === "logs" && logsEl && logsEl.parentNode === $("panel")) { drawLogs(); return; }
   const parts = tab === "dashboard" ? renderDashboard() : tab === "points" ? renderPoints() : tab === "quirks" ? renderQuirks()
-    : tab === "settings" ? renderSettings() : renderAudit();
+    : tab === "settings" ? renderSettings() : [drawLogs()];
   $("panel").replaceChildren(...parts);
   if (tab === "dashboard") attachChart();
 }
@@ -1315,10 +1492,14 @@ async function refresh() {
         settings = await get(`/devices/${dev}/settings`);
         client = await get(`/devices/${dev}/modbus-client`);
       }
-      if (tab === "audit") {
+      if (tab === "logs" && logsSection === "audit") {
         try { audit = await get(`/devices/${dev}/user-quirks/audit`); }
         catch (e) { if (e.status === 409) audit = { off: true }; else throw e; }
       }
+      if (tab === "logs" && logsSection === "writes") controlLog = await get(`/devices/${dev}/control-log`);
+    }
+    if (tab === "logs" && !["writes", "audit"].includes(logsSection) && (logView.auto || !logsData)) {
+      logsData = await get("/logs");
     }
     const now = devices.find((x) => x.id === selected);
     if (now && points && stateOf(now)[0] === "live") lastGood[selected] = { points, ts: Date.now() };
