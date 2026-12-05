@@ -20,6 +20,7 @@ curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8
 | `/devices/{id}/events` | A stream of changes (server-sent events) |
 | `/devices/{id}/user-quirks` | Your own quirks, and their audit log |
 | `/devices/{id}/control-log` | Every write, refusal and change of "Allow writes" (needs `--settings`) |
+| `/mqtt` | The MQTT publisher run in this bridge (`--mqtt`): broker, prefixes and each device's state and counts; never the password |
 | `/logs` | The bridge's recent log lines (the latest 2000 since it started), oldest first |
 | `/logs/export?format=text\|json` | The same, filtered by `level`, `source`, `device`, `search`, with serials and IP addresses masked |
 

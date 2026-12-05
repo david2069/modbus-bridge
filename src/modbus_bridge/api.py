@@ -384,6 +384,18 @@ def create_app(
         disposition = {"Content-Disposition": f"attachment; filename={name}"}
         return Response(body, media_type=media, headers=disposition)
 
+    @app.get(f"{PREFIX}/mqtt", dependencies=auth)
+    async def mqtt_status() -> dict[str, Any]:
+        """The MQTT publisher run in this process (``--mqtt``): broker, state and counts.
+
+        No password is ever returned (Modbus Bridge mqtt_api.py redacts it too)."""
+        from .mqtt import STATUS
+
+        config = getattr(app.state, "mqtt", None) or {"enabled": False}
+        on = config.get("enabled")
+        devices = [STATUS[d].as_json() for d in services if d in STATUS] if on else []
+        return {**config, "devices": devices}
+
     @app.get(f"{PREFIX}/devices/{{device_id}}/control-log", dependencies=auth)
     async def control_log(device_id: str) -> dict[str, Any]:
         """Every write, refusal and change of the write setting, as kept on disk."""

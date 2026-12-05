@@ -44,6 +44,7 @@ from . import logbuffer, mqtt
 from .api import create_app
 from .devices import DevicesError, from_args
 from .mqtt_broker import Broker, BrokerError, resolve
+from .mqtt_publisher import DISCOVERY_PREFIX
 from .pics import PicsProfile
 from .quirks import BASELINE_SET, QuirkError, check_off, check_unique, load_sets
 from .security import CHOICES, SecurityError
@@ -393,6 +394,12 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
         app.state.log_buffer = log_buffer
+        app.state.mqtt = (
+            {"enabled": True, "broker": broker.describe(), "prefix": args.mqtt_prefix,
+             "discovery_prefix": DISCOVERY_PREFIX}
+            if broker is not None
+            else {"enabled": False}
+        )  # fmt: skip
     except (QuirkError, BrokerError, DevicesError, WriteSetError, SecurityError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 2
