@@ -144,7 +144,7 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"No device {device_id!r}")
         return service
 
-    app = FastAPI(title="modbus-bridge", version="1", lifespan=lifespan)
+    app = FastAPI(title="Modbus Connection Bridge", version="1", lifespan=lifespan)
     app.state.security = security
     auth = [Depends(require_token)]
 
@@ -360,7 +360,9 @@ def create_app(
     async def logs(
         limit: Annotated[int, Query(ge=1, le=logbuffer.SIZE)] = logbuffer.SIZE,
     ) -> dict[str, Any]:
-        """The bridge's recent log lines, oldest first (Modbus Bridge ``GET /api/logs``)."""
+        """The bridge's recent log lines, oldest first.
+
+        As FranklinWH Modbus Bridge's ``GET /api/logs``."""
         buffer = log_buffer()
         return {"logs": buffer.lines(limit), "total": buffer.total, "kept": logbuffer.SIZE}
 
@@ -413,7 +415,7 @@ def create_app(
     async def mqtt_status() -> dict[str, Any]:
         """The MQTT publisher run in this process (``--mqtt``): broker, state and counts.
 
-        No password is ever returned (Modbus Bridge mqtt_api.py redacts it too)."""
+        No password is ever returned (FranklinWH Modbus Bridge mqtt_api.py redacts it too)."""
         from .mqtt import STATUS
 
         config = getattr(app.state, "mqtt", None) or {"enabled": False}

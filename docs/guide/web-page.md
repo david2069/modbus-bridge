@@ -4,13 +4,13 @@ Part of the [install guide](../../INSTALL.md).
 
 Open <http://127.0.0.1:8080/> (or `/ui`). With Security on ([Security](../../INSTALL.md#security)), paste the token when the page asks.
 
-It opens on the **Dashboard**, built as Modbus Bridge's: power flow, AC power, the battery's state of charge, solar inputs, the battery, lifetime energy and live points. The top bar shows grid, solar, home and battery, with arrows for the direction.
+It opens on the **Dashboard**, built as FranklinWH Modbus Bridge's: power flow, AC power, the battery's state of charge, solar inputs, the battery, lifetime energy and live points. The top bar shows grid, solar, home and battery, with arrows for the direction.
 
 1. **Sources:** the **SunSpec** button shows each value's source point next to its label; the page remembers the choice. Hovering over a value shows it too.
 2. **No value:** a value the device has not given shows "—", never 0. A card whose points the device does not have is left out, so another SunSpec device shows the cards it can fill. A plain inverter (SunSpec models 101–103 and 120) fills AC Power from its inverter model, and its solar power and energy from the baseline rules (Quirks tab, set `baseline-sunspec`). Its chart has a Solar line only: grid, home and battery need points it does not have.
 3. **Device unreachable:** a red banner says so. The cards keep the last reading, greyed, with "Last reading HH:MM (N m ago)"; battery and grid say "Unknown (offline)". Before any reading, every value is "—".
-4. **Grid pill:** the grid mode (Grid Following, Grid Forming or PV Clipped) from SunSpec `701.DERMode`, as Modbus Bridge reads it. It shows only when the device gives that point.
-5. **Power History:** a live chart of battery, grid, solar and home power at the bottom, as Modbus Bridge draws it. The page keeps the last 180 readings, from when it was opened; a reload starts again. The background is shaded by operating mode. **Overlays** adds SoC, ambient and cabinet temperature; **Export** saves the readings as CSV or JSON; **Expand** opens a large view. While the device is unreachable the chart shows a gap. Longer ranges (hours to days) need stored history, which comes later.
+4. **Grid pill:** the grid mode (Grid Following, Grid Forming or PV Clipped) from SunSpec `701.DERMode`, as FranklinWH Modbus Bridge reads it. It shows only when the device gives that point.
+5. **Power History:** a live chart of battery, grid, solar and home power at the bottom, as FranklinWH Modbus Bridge draws it. The page keeps the last 180 readings, from when it was opened; a reload starts again. The background is shaded by operating mode. **Overlays** adds SoC, ambient and cabinet temperature; **Export** saves the readings as CSV or JSON; **Expand** opens a large view. While the device is unreachable the chart shows a gap. Longer ranges (hours to days) need stored history, which comes later.
 
 ![Dashboard](../images/install/ui-dashboard.png)
 
@@ -26,7 +26,7 @@ The **Quirks** tab has a list of kinds on the left, each with its count: quirk s
 
 ![Quirks tab](../images/install/ui-quirks.png)
 
-The **Logs** tab is built as Modbus Bridge's, with five sub-tabs:
+The **Logs** tab is built as FranklinWH Modbus Bridge's, with five sub-tabs:
 
 1. **App log:** every line the bridge has logged since it started (the latest 2000), newest first. The level chips show counts and filter by level; search, level and source narrow it further. **Auto** fetches new lines at each refresh. **Export text** and **Export JSON** save the lines the filter shows, with serials and IP addresses masked, ready to attach to an issue.
 2. **Modbus:** the same, only the Modbus lines (polling, discovery, the Modbus library).

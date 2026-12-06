@@ -1,4 +1,4 @@
-# Installing modbus-bridge
+# Installing Modbus Connection Bridge
 
 **State on 2026-12-05** (version 0.0.1; first written 2026-12-01). This is an early bridge for people comfortable with a terminal. It has been tested against the [FranklinWH gateway emulator](https://pypi.org/project/franklinwh-gateway-emulator/) only, never a real device. Things will change; check the date.
 
@@ -11,7 +11,7 @@ Two ways to run it. Pick one:
 
 There is no Home Assistant add-on yet.
 
-> **Unofficial software.** modbus-bridge is not made, endorsed or supported by FranklinWH or by any other maker of the devices it reads. Their names are used only to say what it talks to. It is provided as is, under the MIT licence, with no warranty.
+> **Unofficial software.** Modbus Connection Bridge (`modbus-bridge`) is not made, endorsed or supported by FranklinWH or by any other maker of the devices it reads. Their names are used only to say what it talks to. It is provided as is, under the MIT licence, with no warranty.
 >
 > It can write to grid-connected equipment. Writes are off until you allow them, and only a short list of points can be written ([Writes](docs/guide/writes.md)).
 >

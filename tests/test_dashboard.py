@@ -57,7 +57,7 @@ def test_dashboard_opens_first() -> None:
 
 
 def test_dashboard_reads_what_modbus_bridge_reads() -> None:
-    # Modbus Bridge's code (83fbeed): battery power 714.DCW, grid mode 701.DERMode,
+    # FranklinWH Modbus Bridge's code (83fbeed): battery power 714.DCW, grid mode 701.DERMode,
     # the top bar's grid down from 701.ConnSt, the reserve of the mode in force.
     keys = dashboard_keys()
     assert {"714.DCW", "701.DERMode", "701.ConnSt", "701.TotWhInj", "701.TotWhAbs"} <= keys

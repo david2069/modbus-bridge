@@ -1,4 +1,4 @@
-"""modbus-bridge: a bridge for Modbus TCP energy devices."""
+"""Modbus Connection Bridge (modbus-bridge): a bridge for Modbus TCP energy devices."""
 
 from importlib.metadata import version
 

@@ -12,7 +12,7 @@ def test_page_is_served_without_a_token(client: TestClient) -> None:  # noqa: F8
     res = client.get("/ui")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/html")
-    assert "<title>modbus-bridge</title>" in res.text
+    assert "<title>Modbus Connection Bridge</title>" in res.text
 
 
 def test_page_holds_no_device_data(client: TestClient) -> None:  # noqa: F811
@@ -52,7 +52,7 @@ def test_model_with_no_definition_has_no_name() -> None:
 
 
 def test_chart_library_is_served_by_the_bridge(client: TestClient) -> None:  # noqa: F811
-    """Chart.js 4.4.7 as Modbus Bridge ships it; the page's only script source."""
+    """Chart.js 4.4.7 as FranklinWH Modbus Bridge ships it; the page's only script source."""
     res = client.get("/ui/chart.js")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/javascript")
@@ -71,7 +71,7 @@ def test_ac_power_card_reads_the_inverter_models(client: TestClient) -> None:  #
 
 
 def test_power_history_reads_the_dashboard_points(client: TestClient) -> None:  # noqa: F811
-    """The live chart's series, as Modbus Bridge's Power History card draws them."""
+    """The live chart's series, as FranklinWH Modbus Bridge's Power History card draws them."""
     page = client.get("/ui").text
     assert "Power History" in page
     assert "MAX_LIVE_POINTS = 180" in page

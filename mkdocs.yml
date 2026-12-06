@@ -1,4 +1,4 @@
-site_name: modbus-bridge
+site_name: Modbus Connection Bridge
 site_description: A bridge for Modbus TCP energy devices (SunSpec), with quirks as data, for Home Assistant and other consumers
 site_url: https://david2069.github.io/modbus-bridge/
 repo_url: https://github.com/david2069/modbus-bridge

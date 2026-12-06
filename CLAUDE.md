@@ -1,12 +1,14 @@
-# CLAUDE.md — modbus-bridge
+# CLAUDE.md — Modbus Connection Bridge (modbus-bridge)
 
 ## Project
 
-A bridge for Modbus TCP devices (batteries, solar and hybrid inverters). It reads SunSpec models and raw register maps through `modbus-connection`. Quirks for each maker, model and firmware are applied as data. Results are published for Home Assistant and other consumers.
+**Modbus Connection Bridge** (Modbus ConBridge, MBCB; repository, package and command `modbus-bridge`) is a bridge for Modbus TCP devices (batteries, solar and hybrid inverters). It reads SunSpec models and raw register maps through `modbus-connection`. Quirks for each maker, model and firmware are applied as data. Results are published for Home Assistant and other consumers.
 
 Design: `docs/design.md` (agreed decisions D1–D5, phases P0–P5). Background: `HANDOVER.md`, `HANDOVER-2026-12-06.md`.
 
 Sibling bridges (the baseline for anything a user sees): [franklinwh-direct-connect-bridge](https://github.com/david2069/franklinwh-direct-connect-bridge) and [franklinwh-modbus-bridge](https://github.com/david2069/franklinwh-modbus-bridge). This bridge is vendor-neutral, async, and does not use the sync `franklinwh-modbus` library.
+
+**Names:** in anything people read, call this project **Modbus Connection Bridge** (short: Modbus ConBridge, MBCB) and the sibling **FranklinWH Modbus Bridge**, never plain "Modbus Bridge". Keep `modbus-bridge` for the repository, package, command, Docker names, MQTT prefix and data-file formats: renaming those breaks installs.
 
 ## Rules
 
