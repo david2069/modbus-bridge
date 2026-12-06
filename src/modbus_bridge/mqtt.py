@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import json
 import logging
 import signal
 import sys
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,12 +63,53 @@ RETAINED_QUIET = 1.0
 RETAINED_LIMIT = 10.0
 
 
+@dataclass
+class PublisherStatus:
+    """One device's publisher, as the web page's MQTT section shows it (MB Settings, MQTT)."""
+
+    device_id: str
+    state: str = "starting"
+    """starting, waiting for the device, connecting, connected, broker lost."""
+    broker: str | None = None
+    base: str | None = None
+    connected_since: float | None = None
+    last_publish: float | None = None
+    messages: int = 0
+    reconnects: int = 0
+    last_error: str | None = None
+    last_error_at: float | None = None
+
+    def fail(self, state: str, err: Exception | str) -> None:
+        self.state, self.last_error, self.last_error_at = state, str(err), time.time()
+        self.connected_since = None
+
+    def as_json(self) -> dict[str, Any]:
+        return {
+            "device": self.device_id, "state": self.state, "broker": self.broker,
+            "base": self.base, "connected_since": self.connected_since,
+            "last_publish": self.last_publish, "messages": self.messages,
+            "reconnects": self.reconnects, "last_error": self.last_error,
+            "last_error_at": self.last_error_at,
+        }  # fmt: skip
+
+
+#: Each device's publisher in this process (``serve --mqtt``); read by the API.
+STATUS: dict[str, PublisherStatus] = {}
+_current: contextvars.ContextVar[PublisherStatus | None] = contextvars.ContextVar(
+    "mqtt_status", default=None
+)
+
+
 async def _publish(client: aiomqtt.Client, messages: Any) -> int:
     count = 0
     for message in messages:
         assert isinstance(message, Message)
         await client.publish(message.topic, message.payload, qos=1, retain=message.retain)
         count += 1
+    status = _current.get()
+    if status is not None and count:
+        status.messages += count
+        status.last_publish = time.time()
     return count
 
 
@@ -289,6 +332,8 @@ async def run(
     """Publish until cancelled. ``connect``, ``transport`` and ``broker`` are for tests."""
     broker = await resolve(args) if broker is None else broker
     _LOGGER.info("MQTT broker: %s", broker.describe())
+    status = STATUS[args.device_id] = PublisherStatus(args.device_id, broker=broker.describe())
+    _current.set(status)
     headers = {}
     if args.token_file is not None:  # not needed with the bridge's Security off
         headers["Authorization"] = f"Bearer {read_token(args.token_file)}"
@@ -300,10 +345,12 @@ async def run(
                 detail = await fetch_detail(http, args.api_url, args.device_id)
             except httpx.HTTPError as err:
                 _LOGGER.warning("API not reachable (%s); retrying", err)
+                status.fail("waiting for the device", f"API not reachable: {err}")
                 await asyncio.sleep(RETRY_SECONDS)
                 continue
             if detail.get("ready") is True:
                 break
+            status.state = "waiting for the device"
             if not told:
                 # Once: a device that is down may stay down for long (Q5b).
                 why = detail.get("refused") or detail.get("last_error") or "no reason given"
@@ -314,8 +361,10 @@ async def run(
         if told:
             _LOGGER.info("Device %s is ready", args.device_id)
         publisher = DiscoveryPublisher(detail, prefix=args.prefix)
+        status.base = publisher.base
         will = aiomqtt.Will(publisher.availability_topic, OFFLINE, qos=1, retain=True)
         while True:
+            status.state = "connecting"
             try:
                 async with connect(
                     **broker.connect_kwargs(),
@@ -323,6 +372,7 @@ async def run(
                     will=will,
                 ) as client:
                     _LOGGER.info("Publishing %s to MQTT under %s", args.device_id, publisher.base)
+                    status.state, status.connected_since = "connected", time.time()
                     live = Live()
 
                     async def send_again(client: Any = client, live: Live = live) -> None:
@@ -340,6 +390,8 @@ async def run(
             except aiomqtt.MqttError as err:
                 _LOGGER.warning("MQTT broker lost or not reachable (%s); retrying in %.0f s",
                                 err, RETRY_SECONDS)  # fmt: skip
+                status.fail("broker lost", err)
+                status.reconnects += 1
                 await asyncio.sleep(RETRY_SECONDS)
 
 

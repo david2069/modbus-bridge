@@ -1366,6 +1366,31 @@ function renderWrites() {
     el("td", { class: "small mono" }, detail(e)))))];
 }
 
+/** MQTT (Modbus Bridge Settings, MQTT Broker): the in-process publisher's broker and state,
+ *  read only. The password is never sent to the page. */
+let mqttInfo = null;
+function renderMqtt() {
+  const out = [el("h3", null, "MQTT")];
+  if (!mqttInfo) return [...out, el("p", { class: "small" }, "Loading…")];
+  if (!mqttInfo.enabled) {
+    return [...out, el("p", { class: "small" }, "Off: this bridge does not publish to MQTT itself."),
+      el("p", { class: "note" }, "To publish to Home Assistant, start the bridge with --mqtt (and --mqtt-host, or on Home Assistant OS the Supervisor's broker). A publisher run on its own (modbus-bridge mqtt) keeps its own log and is not shown here.")];
+  }
+  const ago = (t) => (t ? `${new Date(t * 1000).toLocaleTimeString()} (${Math.max(0, Math.round(Date.now() / 1000 - t))} s ago)` : "—");
+  const pill = (st) => el("span", { class: "pill " + (st === "connected" ? "ok" : st === "broker lost" ? "bad" : "warn") }, st);
+  const rows = [["Broker", mqttInfo.broker], ["Topic prefix", mqttInfo.prefix], ["Discovery prefix", mqttInfo.discovery_prefix]];
+  out.push(table(["Setting", "Value"], rows.map(([k, v]) => el("tr", null, el("td", null, k), el("td", { class: "mono" }, v)))));
+  const devs = mqttInfo.devices || [];
+  if (!devs.length) return [...out, el("p", { class: "small" }, "The publisher has not started yet.")];
+  out.push(table(["Device", "State", "Topics", "Connected since", "Messages sent", "Last publish", "Reconnects", "Last error"],
+    devs.map((d) => el("tr", null, el("td", { class: "mono" }, d.device), el("td", null, pill(d.state)),
+      el("td", { class: "mono" }, d.base ? d.base + "/…" : "—"), el("td", null, ago(d.connected_since)),
+      el("td", { class: "num" }, d.messages), el("td", null, ago(d.last_publish)), el("td", { class: "num" }, d.reconnects),
+      el("td", { class: "small" }, d.last_error ? `${d.last_error} (${ago(d.last_error_at)})` : "—")))));
+  out.push(el("p", { class: "small" }, "Set with the --mqtt options when the bridge starts; changing them here comes later."));
+  return out;
+}
+
 /** The Modbus client part of the Settings tab (Q7a): its state, pause, resume, restart. */
 function renderClient() {
   if (!client) return [];
@@ -1442,6 +1467,7 @@ function renderSettings() {
     out.push(el("p", { class: "small" }, "Saved here, this takes precedence over --allow-writes. Every change and every write is logged."));
   }
   out.push(...renderClient());
+  out.push(...renderMqtt());
   out.push(el("h3", null, "Points that may be written"));
   out.push(table(["Point", "Label", "Value", "Allowed", "On this device"],
     settings.writable.map((w) => el("tr", null,
@@ -1494,6 +1520,7 @@ async function refresh() {
       if (tab === "settings" && !saving) {
         settings = await get(`/devices/${dev}/settings`);
         client = await get(`/devices/${dev}/modbus-client`);
+        mqttInfo = await get("/mqtt");
       }
       if (tab === "logs" && logsSection === "audit") {
         try { audit = await get(`/devices/${dev}/user-quirks/audit`); }

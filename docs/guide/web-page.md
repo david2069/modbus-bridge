@@ -35,3 +35,5 @@ The **Logs** tab is built as Modbus Bridge's, with five sub-tabs:
 5. **Audit:** changes to your own quirks.
 
 A restart clears the App log, Modbus and Integrations lines: they are not stored on disk yet.
+
+The **Settings** tab has an **MQTT** section. Without `--mqtt` it says MQTT is off and how to turn it on. With it, it shows the broker (never the password), the topic and discovery prefixes, and for each device whether it is connected, since when, the messages sent, the last publish, reconnects and the last error. The settings are changed with the `--mqtt` options for now.
