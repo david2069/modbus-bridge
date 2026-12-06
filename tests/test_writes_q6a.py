@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from modbus_connection import ModbusExceptionError
+from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 from modbus_connection.encode import encode_string
 from modbus_connection.mock import MockModbusConnection, MockModbusUnit
 from test_api import AUTH, TOKEN
@@ -345,3 +345,38 @@ def test_write_quirk_switched_off(tmp_path: Path) -> None:
     unit.on_write(lambda event: writes.append(event.address))
     body = client.post(COMMAND, headers=AUTH, json={"slug": "704.WMaxLimPct", "value": 70}).json()
     assert writes == [LIMIT] and body["confirmed"] is True
+
+
+# #12: a write whose read-back fails
+
+
+def test_write_made_but_read_back_fails_is_reported_as_written(tmp_path: Path) -> None:
+    _, unit, client, folder = make(tmp_path, allow=True)
+    for name in ("write_register", "write_registers"):  # whichever the model write uses
+        real = getattr(unit, name)
+
+        async def write_then_go_silent(address: int, value, real=real) -> None:
+            await real(address, value)
+            unit.fail_requests(ModbusTimeoutError("no answer"))  # the read-back times out
+
+        setattr(unit, name, write_then_go_silent)
+    answer = client.post(COMMAND, headers=AUTH, json={"slug": "704.WMaxLimPct", "value": 70})
+    body = answer.json()
+    assert answer.status_code == 200, body
+    assert (body["ok"], body["confirmed"], body["after"]) == (True, False, None)
+    assert "written 70" in body["detail"] and "could not be read back" in body["detail"]
+    unit.fail_requests(None)
+    assert register(unit, LIMIT) == 70
+    entries = log_lines(folder)
+    assert [e["action"] for e in entries] == ["write", "result"]
+    assert entries[-1]["confirmed"] is False and entries[-1]["after"] is None
+
+
+def test_read_before_write_fails_is_not_written(tmp_path: Path) -> None:
+    _, unit, client, folder = make(tmp_path, allow=True)
+    unit.fail_requests(ModbusTimeoutError("no answer"))
+    answer = client.post(COMMAND, headers=AUTH, json={"slug": "704.WMaxLimPct", "value": 70})
+    assert answer.status_code == 502 and "nothing was written" in answer.json()["detail"]
+    unit.fail_requests(None)
+    assert register(unit, LIMIT) == 50
+    assert [e["action"] for e in log_lines(folder)] == ["refused"]
