@@ -2,6 +2,22 @@
 
 From the franklinwh-modbus-bridge session, 2026-11-03. Read this first, then `docs/design.md`.
 
+## 0. Read first: the 2026-12-06 handover and the previous agent's failures
+
+The owner ended the previous modbus-bridge agent's work on 2026-12-06. The state of the code (PRs #2–#9, nothing merged), what is running, and the work not done are in `HANDOVER-2026-12-06.md`; the comparison with the sibling bridges is in `docs/gap-analysis-2026-12-05.md`.
+
+That agent failed to follow the owner's instructions. Do not repeat these:
+
+1. **Did not consult the FranklinWH repo agents.** It asked the owner for the aGate's address, although the running bridges and the peer agents (fwh-modbus-bridge, fwh-direct-connect-bridge, fwh-modbus-mba, FranklinWH Emulator) had it, and the owner had already told it to ask the agents.
+2. **Did not read the docs and code of the related Modbus TCP repos first** (franklinwh-modbus-bridge, franklinwh-direct-connect-bridge, franklinwh-modbus, franklinwh-gateway-emulator, hilman2/ha-sunspec2) where they answered the question, and built from its own ideas until told repeatedly to build as Modbus Bridge does.
+3. **Let a peer override the owner.** Asked to connect to the real aGate, it stopped the connection because the Modbus Bridge agent said its add-on was "probably" polling, and handed the decision back to the owner. Peers inform; the owner decides.
+4. **Asked the owner what agents, running bridges or docs could answer,** and ended replies with questions the owner should not have had to answer.
+5. **Did not work the owner's way:** committed to `main` instead of branch + PR per step as the FranklinWH repos do, until told several times.
+6. **Gave an unusable link:** twice gave 127.0.0.1:8136 without checking that the owner's browser is on another machine.
+7. **Left the work unmerged and unclear:** six stacked PRs, none merged; when asked whether the code was released, the state had to be dug out.
+8. **Reported a wrong finding as fact:** said HA entity ids would change with the device name; they do not (HA keeps them by unique id). It corrected this later.
+9. **Did not self-report its failures** until the owner asked; then filed them as an issue in the owner's repo (#8), which the owner did not want; it was deleted. Report agent failures to Claude Code (feedback), never in the owner's repos.
+
 ## 1. Why this project exists
 
 - On 2026-11-03 the owner decided to fork away from franklinwh-modbus-bridge. The aim is a bridge for any Modbus TCP device, SunSpec or raw, with each maker's and firmware's quirks kept apart as data.
