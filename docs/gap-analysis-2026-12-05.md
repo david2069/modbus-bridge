@@ -4,7 +4,7 @@ Date: 2026-12-05. Read-only review. Nothing was edited, run or connected.
 
 Versions read:
 
-1. This bridge: `/Users/Shared/dev/modbus-bridge`, main at 2d90beb plus the uncommitted Power History Live work (treated as done).
+1. This bridge (modbus-bridge), main at 2d90beb plus the uncommitted Power History Live work (treated as done).
 2. MB: `~/dev/franklinwh-modbus-bridge` at 22a050b (CHANGELOG 0.2.76).
 3. DC: `~/dev/franklinwh-direct-connect-bridge` at 69cc898c.
 
