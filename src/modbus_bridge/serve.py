@@ -40,7 +40,7 @@ from modbus_connection import ModbusConnectionError, ModbusError, ModbusTcpParam
 from modbus_connection.model.sunspec import SunSpecError
 from modbus_connection.tmodbus import ModbusConnection
 
-from . import mqtt
+from . import logbuffer, mqtt
 from .api import create_app
 from .devices import DevicesError, from_args
 from .mqtt_broker import Broker, BrokerError, resolve
@@ -388,9 +388,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     mqtt.add_log_option(parser)
     args = parser.parse_args(argv)
     mqtt.configure_logging(args.log_level)
+    log_buffer = logbuffer.install(logging.getLogger().level)  # the web page's Logs tab
     try:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
+        app.state.log_buffer = log_buffer
     except (QuirkError, BrokerError, DevicesError, WriteSetError, SecurityError, OSError) as err:
         print(f"Error: {err}", file=sys.stderr)
         return 2

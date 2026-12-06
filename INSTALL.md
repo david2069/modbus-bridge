@@ -24,7 +24,7 @@ There is no Home Assistant add-on yet.
 1. **Reads a SunSpec device over Modbus TCP.** It finds the SunSpec models, works out which points the device really implements, and polls them every 5 seconds.
 2. **Applies quirks as data.** Corrections for a maker, model or firmware live in JSON files, each with its reason and source. Each quirk can be switched off. The FranklinWH aGate set ships with the bridge.
 3. **Has a REST API,** open on your own networks or with a token ([Security](#security)): devices, points, where each point is read, quirks, a change stream, and a raw register read on request.
-4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; the audit log; and a Settings tab with the "Allow writes" switch and the Modbus client's pause, resume and restart.
+4. **Has a web page** at `/ui`: points by SunSpec model, with address, type, PICS status, certified value and range; a simple and a full view; quirks; a Logs tab (App log, Modbus, Integrations, Writes and Audit); and a Settings tab with the "Allow writes" switch and the Modbus client's pause, resume and restart.
 5. **Feeds Home Assistant through MQTT Discovery**, inside the bridge with `--mqtt` or as a separate program: entities appear by themselves and go unavailable when the bridge stops. It can log in to the broker and use TLS, and it sends every entity again when Home Assistant restarts.
 6. **User quirks** (your own corrections) can be added, checked, previewed and switched off through the API, with an audit log.
 7. **Writes a short list of points through the API**, off until you allow them ([Writes](docs/guide/writes.md)): today the active power limit (`704.WMaxLimPct`) and its enable. Every write is checked, read back and logged.
@@ -232,7 +232,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 ## Next steps
 
-1. [The web page](docs/guide/web-page.md): the points, the quirks, the audit log and the settings.
+1. [The web page](docs/guide/web-page.md): the points, the quirks, the logs and the settings.
 2. [Home Assistant](docs/guide/home-assistant.md): publish the device through MQTT.
 3. [The API](docs/guide/api.md): the REST paths.
 4. [Writes](docs/guide/writes.md): allow writes and write a point.

@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import json
+import logging
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from importlib.resources import files
@@ -31,6 +32,7 @@ from fastapi.responses import (
 )
 from modbus_connection import ModbusError, ModbusExceptionError
 
+from . import __version__, logbuffer
 from .quirks import QuirkError
 from .raw import MAX_BLOCK
 from .security import ALWAYS_PATHS, Security, is_trusted
@@ -347,6 +349,48 @@ def create_app(
 
     def refused(err: WriteRefused) -> HTTPException:
         return HTTPException(status_code=err.status, detail=str(err))
+
+    def log_buffer() -> logbuffer.LogBuffer:
+        buffer = getattr(app.state, "log_buffer", None)
+        return buffer if buffer is not None else logbuffer.install(logging.INFO)
+
+    @app.get(f"{PREFIX}/logs", dependencies=auth)
+    async def logs(
+        limit: Annotated[int, Query(ge=1, le=logbuffer.SIZE)] = logbuffer.SIZE,
+    ) -> dict[str, Any]:
+        """The bridge's recent log lines, oldest first (Modbus Bridge ``GET /api/logs``)."""
+        buffer = log_buffer()
+        return {"logs": buffer.lines(limit), "total": buffer.total, "kept": logbuffer.SIZE}
+
+    @app.get(f"{PREFIX}/logs/export", dependencies=auth)
+    async def logs_export(
+        format: Literal["text", "json"] = "text",  # noqa: A002
+        level: str | None = None,
+        source: str | None = None,
+        device: str | None = None,
+        search: str | None = None,
+    ) -> Response:
+        """The Logs tab's filter as a file; serials and IP addresses masked (log_export.py)."""
+        filters = {"level": level, "source": source, "device": device, "search": search}
+        lines = logbuffer.select(log_buffer().lines(), **filters)
+        known = logbuffer.known_identifiers(
+            {"serial": s.device.identity.serial if s.device else None,
+             "host": (s.where or {}).get("host")}
+            for s in services.values()
+        )  # fmt: skip
+        body = logbuffer.export(lines, known, filters, __version__, format)
+        name = f"modbus_bridge_log.{'json' if format == 'json' else 'txt'}"
+        media = "application/json" if format == "json" else "text/plain; charset=utf-8"
+        disposition = {"Content-Disposition": f"attachment; filename={name}"}
+        return Response(body, media_type=media, headers=disposition)
+
+    @app.get(f"{PREFIX}/devices/{{device_id}}/control-log", dependencies=auth)
+    async def control_log(device_id: str) -> dict[str, Any]:
+        """Every write, refusal and change of the write setting, as kept on disk."""
+        access = get_service(device_id).write_access
+        if access.log is None:
+            return {"off": True, "why": access.source, "entries": []}
+        return {"off": False, "entries": access.log.entries()}
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/settings", dependencies=auth)
     async def settings(device_id: str) -> dict[str, Any]:

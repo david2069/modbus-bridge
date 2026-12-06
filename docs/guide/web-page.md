@@ -25,3 +25,13 @@ The simple view shows only the points Home Assistant enables by default:
 The Quirks tab lists every quirk with its reason and source, and whether it applies to this device:
 
 ![Quirks tab](../images/install/ui-quirks.png)
+
+The **Logs** tab is built as Modbus Bridge's, with five sub-tabs:
+
+1. **App log:** every line the bridge has logged since it started (the latest 2000), newest first. The level chips show counts and filter by level; search, level and source narrow it further. **Auto** fetches new lines at each refresh. **Export text** and **Export JSON** save the lines the filter shows, with serials and IP addresses masked, ready to attach to an issue.
+2. **Modbus:** the same, only the Modbus lines (polling, discovery, the Modbus library).
+3. **Integrations:** the same, only the MQTT lines.
+4. **Writes:** every write, refusal and change of "Allow writes" (the control log; needs `--settings`).
+5. **Audit:** changes to your own quirks.
+
+A restart clears the App log, Modbus and Integrations lines: they are not stored on disk yet.
