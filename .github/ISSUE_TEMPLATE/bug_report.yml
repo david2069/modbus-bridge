@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in modbus-bridge doesn't work as it should.
+title: "[Bug]: "
+labels: ["bug", "untriaged"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. This is **unofficial software**, not affiliated with or
+        supported by the maker of your inverter or battery. Please don't contact their
+        support about it.
+
+        **Don't post personal details**: IP addresses, serial numbers, your location,
+        names, emails, tokens or passwords. The Logs tab's export masks serials and IP
+        addresses; check anything else you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw. Screenshots help (crop out anything personal).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to …
+        2. Click …
+        3. See …
+  - type: input
+    id: when
+    attributes:
+      label: When did it happen? (with your timezone)
+      description: So it can be matched to the log times, which are in UTC.
+      placeholder: "2026-12-06 17:45 AEDT (UTC+11)"
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: How do you run the bridge?
+      options:
+        - Docker
+        - Python (pip)
+        - Other (say below)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bridge version
+      description: "`modbus-bridge version`, or the top line of a Logs → Export text file."
+      placeholder: "0.0.1"
+    validations:
+      required: true
+  - type: textarea
+    id: device
+    attributes:
+      label: Device
+      description: |
+        Maker, model and firmware as the Dashboard or Quirks tab shows them, and whether
+        it is a real device or an emulator. No serial number.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt
+      description: |
+        The relevant lines from **Logs → Export text** (masked), or `docker compose logs`.
+        Check it for IP addresses, serials and names first. No need for backticks.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed personal details (IPs, serials, location) from everything I pasted.
+          required: true
+        - label: This is about modbus-bridge, not my inverter or battery maker's support.
+          required: true

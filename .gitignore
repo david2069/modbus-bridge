@@ -10,3 +10,6 @@ dist/
 # Docker data (tokens, passwords): never committed
 data/
 site/
+
+# Claude Code local settings (paths, hosts): never committed
+.claude/settings.local.json

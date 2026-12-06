@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Not your inverter or battery maker's support
+    url: https://github.com/david2069/modbus-bridge#readme
+    about: >-
+      This is unofficial software, not affiliated with or endorsed by any device maker.
+      Report problems with the bridge here. For your device itself (hardware, warranty,
+      the official app), contact its maker or your installer.
+  - name: Security problem
+    url: https://github.com/david2069/modbus-bridge/security/advisories/new
+    about: Report security problems privately, never as a public issue.

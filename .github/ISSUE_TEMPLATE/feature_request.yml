@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest something modbus-bridge should do.
+title: "[Feature]: "
+labels: ["enhancement", "untriaged"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or goal, before any particular solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like the bridge to do?
+  - type: textarea
+    id: device
+    attributes:
+      label: Which device?
+      description: Maker, model and firmware, if the request is about one. Public documents for it help (link them).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you've tried or considered instead?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: This is about modbus-bridge, not my inverter or battery maker's support.
+          required: true
