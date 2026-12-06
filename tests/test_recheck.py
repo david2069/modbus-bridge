@@ -5,7 +5,7 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
-from modbus_connection import ModbusConnectionError
+from modbus_connection import ModbusConnectionError, ModbusTimeoutError
 from modbus_connection.encode import encode_string
 from modbus_connection.mock import MockModbusUnit
 from test_api import AUTH, TOKEN
@@ -148,3 +148,56 @@ def test_failed_poll_makes_a_check_due(setup) -> None:
     poll(service)
     assert len(calls) == 1
     assert value(service, "713.SoC") == 87.5
+
+
+# #14: a changed chain whose implemented points cannot be read yet
+
+
+def test_changed_chain_with_failed_read_changes_nothing_and_retries(setup, monkeypatch) -> None:
+    service, unit, conn, _ = setup
+    original = service_module.discover_implemented
+    failures = [ModbusTimeoutError("no answer")]
+
+    async def fail_once(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(service_module, "discover_implemented", fail_once)
+    load(unit, battery=False)
+    conn.simulate_connection_lost()
+    poll(service)  # must not raise
+    assert value(service, "713.SoC") is None
+    assert "not checked after a reconnect" in service.poller.last_error
+    assert [m.model_id for m in service.device.chain] == [1, 713]  # nothing swapped
+    assert service._recheck is True  # still due
+    poll(service)  # the device answers now
+    assert [m.model_id for m in service.device.chain] == [1]
+    assert "713.SoC" not in service.poller.snapshot
+    assert service._recheck is False
+
+
+# #15: an unexpected error in a poll
+
+
+def test_unexpected_poll_error_makes_points_unavailable(setup, monkeypatch, caplog) -> None:
+    service, _, _, _ = setup
+    real_poll = service.poller.poll
+    errors = [ValueError("boom")] * 3
+
+    async def failing_poll():
+        if errors:
+            raise errors.pop()
+        return await real_poll()
+
+    monkeypatch.setattr(service.poller, "poll", failing_poll)
+    with caplog.at_level(logging.DEBUG, logger="modbus_bridge.service"):
+        for _ in range(3):
+            poll(service)  # must not raise
+            assert value(service, "713.SoC") is None
+            assert "poll failed unexpectedly: ValueError: boom" in service.poller.last_error
+    errors_logged = [r for r in caplog.records if r.levelno == logging.ERROR]
+    assert len(errors_logged) == 1 and errors_logged[0].exc_info is not None
+    poll(service)
+    assert value(service, "713.SoC") == 87.5
+    assert service.poller.last_error is None

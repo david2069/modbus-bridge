@@ -240,6 +240,8 @@ class DeviceService:
         """Set when the link may have been rebuilt: check the device before the next poll."""
         self._check_failing = False
         """The last check could not read the device (its warning was logged)."""
+        self._poll_failing = False
+        """The last poll failed unexpectedly (its traceback was logged once)."""
         self.refused: str | None = None
         """Why another device at this address is not read, once one was found."""
         self.ready = False
@@ -386,21 +388,33 @@ class DeviceService:
                 self.sequence += 1
                 self._publish(self.sequence, changes, removed)
             return changes
-        problem = None
-        if self._recheck and self.refused is None:
-            # Edit lock first, as an edit takes it before the poll lock.
-            async with self._edit_lock, self._poll_lock:
-                problem = await self._recheck_device()
-        async with self._poll_lock:
-            if self.refused is not None:
-                changes = self.poller.fail(self.refused)
-            elif problem is not None:
-                changes = self.poller.fail(problem)
+        try:
+            problem = None
+            if self._recheck and self.refused is None:
+                # Edit lock first, as an edit takes it before the poll lock.
+                async with self._edit_lock, self._poll_lock:
+                    problem = await self._recheck_device()
+            async with self._poll_lock:
+                if self.refused is not None:
+                    changes = self.poller.fail(self.refused)
+                elif problem is not None:
+                    changes = self.poller.fail(problem)
+                else:
+                    changes = await self.poller.poll()
+                    if self.poller.last_error is not None:
+                        self._recheck = True  # the link may have gone; check before trusting it
+                removed = list(self.poller.removed)
+            self._poll_failing = False
+        except Exception as err:  # never leave old values published as current (rule 8, #15)
+            reason = f"poll failed unexpectedly: {type(err).__name__}: {err}"
+            if self._poll_failing:  # once per run of failures with the traceback, then DEBUG
+                _LOGGER.debug("Device %s %s", self.device_id, reason)
             else:
-                changes = await self.poller.poll()
-                if self.poller.last_error is not None:
-                    self._recheck = True  # the link may have gone; check before trusting it
-            removed = list(self.poller.removed)
+                _LOGGER.exception("Device %s %s; all points unavailable", self.device_id, reason)
+            self._poll_failing = True
+            async with self._poll_lock:
+                changes = self.poller.fail(reason)
+                removed = list(self.poller.removed)
         if changes or removed:
             self.sequence += 1
             self._publish(self.sequence, changes, removed)
@@ -415,6 +429,11 @@ class DeviceService:
         assert self.device is not None and self.poller is not None
         try:
             found = await discover(self._unit)
+            chain_changed = _layout(found) != _layout(self.device)
+            same_device = _who(self.device.identity) == _who(found.identity)
+            # Read the new chain's points before changing anything, so a failure here
+            # leaves the old state and the check still due (#14).
+            implemented = await self._implemented(found) if same_device and chain_changed else None
         except (ModbusError, SunSpecError) as err:
             problem = f"not checked after a reconnect: {type(err).__name__}: {err}"
             # Once per outage at WARNING; the retries at every poll only at DEBUG.
@@ -425,7 +444,7 @@ class DeviceService:
         self._recheck = False
         self._check_failing = False
         old, new = self.device.identity, found.identity
-        if _who(old) != _who(new):
+        if not same_device:
             self.refused = (
                 f"another device answers at this address: it reports {_describe(new)}, "
                 f"but this bridge was started for {_describe(old)}. "
@@ -433,7 +452,6 @@ class DeviceService:
             )
             _LOGGER.error("Device %s refused: %s", self.device_id, self.refused)
             return None
-        chain_changed = _layout(found) != _layout(self.device)
         if old == new and not chain_changed:
             _LOGGER.info("Device %s checked after a reconnect: unchanged", self.device_id)
             return None
@@ -451,7 +469,8 @@ class DeviceService:
         self.quirks = self._build(self.user)
         self.poller.quirks = self.quirks
         if chain_changed:
-            self.poller.rebind(found.chain, await self._implemented(found))
+            assert implemented is not None
+            self.poller.rebind(found.chain, implemented)
         if old != new:
             self._send(DeviceChanged(identity_json(new)))
         return None
