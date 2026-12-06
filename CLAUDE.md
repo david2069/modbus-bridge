@@ -40,9 +40,24 @@ As in the sibling repos:
 1. Every change goes on a branch and reaches `main` through a pull request, including a one-line doc fix.
 2. Check the branch **before the first edit**, not before the commit. After `gh pr merge`, the next command is `git checkout -b <branch>`.
 3. Branch names: `feat/<issue>-slug`, `fix/…`, `chore/…`, `docs/…`; `release/X.Y.Z` and `hotfix/X.Y.Z` once releases start.
-4. One PR per tested step. When it is tested: commit the named files, push, open the PR, give the owner the link.
+4. One PR per tested step. When it is tested: commit the named files, push, open the PR, give the owner the link, and ask before merging (next section).
 5. Merge with a **merge commit**, not squash, so a release tag lands on `main`.
 6. Stacked PRs: retarget the child to `main` **before** deleting the parent's branch; deleting it first closes the child.
+
+## Ask before you merge, publish or touch anything outside git
+
+Git makes a merge easy to undo (`git revert -m 1 <merge>`); it is the safety net, not the permission.
+
+1. **Ask the owner before every merge,** and merge only on an explicit yes for that PR. A question about merging is not a yes.
+2. **Keep the ask cheap:** one message listing the ready PRs, one line each (what, regression risk, test counts, link), so the owner can answer "merge 11, 12".
+3. **These always need an explicit yes, every time, because a revert does not undo them:**
+   - a release, tag, PyPI upload or container image;
+   - anything a user's Home Assistant or MQTT broker keeps (entity ids, topics, retained messages);
+   - a write to, or a connection to, a real device (rule 6);
+   - deleting a branch, issue, release or label that someone else made.
+4. **Never publish private data;** a revert leaves it in the public history (rule 4). If it slips through, tell the owner at once; don't rewrite history.
+5. The shared issue policy's "announce, then merge" step (G3) does **not** apply here: ask first.
+6. Agent work that needs no ask: branches, commits, pushing a branch, opening a PR, filing and labelling issues in this repo.
 
 ## Evidence
 
