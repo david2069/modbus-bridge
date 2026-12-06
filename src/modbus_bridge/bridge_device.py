@@ -42,9 +42,9 @@ def problem_topic(prefix: str) -> str:
 def device_block(prefix: str) -> dict[str, Any]:
     return {
         "identifiers": [f"{prefix}_bridge"],
-        "name": "modbus-bridge",
-        "manufacturer": "modbus-bridge",
-        "model": "Modbus bridge",
+        "name": "Modbus Connection Bridge",
+        "manufacturer": "Modbus Connection Bridge",
+        "model": "MBCB (modbus-bridge)",
         **({"sw_version": ORIGIN["sw_version"]} if "sw_version" in ORIGIN else {}),
     }
 

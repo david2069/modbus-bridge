@@ -3,7 +3,7 @@
 Modelled on franklinwh-modbus-bridge 22a050b: ``main.py`` ``LogBufferHandler``
 (a ring of entries with time, level, logger name, message and gateway id),
 ``api/admin.py`` ``GET /logs`` and ``support/log_export.py`` (the export, with
-serials and IP addresses masked) (MIT). Modbus Bridge also keeps the lines in
+serials and IP addresses masked) (MIT). FranklinWH Modbus Bridge also keeps the lines in
 SQLite; this bridge has no store yet, so the lines are lost on a restart.
 """
 
@@ -17,11 +17,12 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-#: Lines kept. Modbus Bridge keeps 500 in memory and the rest in its database; with no
+#: Lines kept. FranklinWH Modbus Bridge keeps 500 in memory and the rest in its database; with no
 #: database here, the Logs tab's own limit (2000, logs_tab.js) is kept in memory.
 SIZE = 2000
-#: "Device <id>: …" names the device, as Modbus Bridge's "Gateway <id>:". Only this strict
-#: form: a looser guess filed "Gateway demo started (MOCK)" under a made-up id (MB 0.2.40).
+#: "Device <id>: …" names the device, as FranklinWH Modbus Bridge's "Gateway <id>:".
+#: Only this strict form: a looser guess filed "Gateway demo started (MOCK)" under a
+#: made-up id (FranklinWH Modbus Bridge 0.2.40).
 _DEVICE_PREFIX = re.compile(r"Device ([A-Za-z0-9_.-]+):")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 SERIAL, IP = "<SERIAL>", "<IP>"
@@ -59,7 +60,7 @@ class LogBuffer(logging.Handler):
             self.handleError(record)
 
     def lines(self, limit: int = SIZE) -> list[dict[str, Any]]:
-        """Oldest first, as Modbus Bridge's ``GET /logs`` returns them."""
+        """Oldest first, as FranklinWH Modbus Bridge's ``GET /logs`` returns them."""
         return list(self.entries)[-limit:]
 
 
@@ -146,7 +147,7 @@ def export(
         return json.dumps({**head, "logs": rows}, indent=2, ensure_ascii=False) + "\n"
     filters_text = json.dumps(head["filters"])
     out = [
-        f"# modbus-bridge {version} log, exported {head['exported']}",
+        f"# Modbus Connection Bridge (modbus-bridge) {version} log, exported {head['exported']}",
         f"# {len(rows)} lines; filters: {filters_text}; serials and IP addresses masked",
     ]
     out += [f"{r['time']} {r['level']:<8} {r['source']}: {r['message']}" for r in rows]

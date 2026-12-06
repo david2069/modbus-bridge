@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>modbus-bridge</title>
+<title>Modbus Connection Bridge</title>
 <!-- The bridge's page (design P2U). It holds no data: everything comes from the
      API. With Security off (the default) it opens straight away; with Security on
      the API answers 401 and the page asks for the token. Nothing is loaded from
@@ -137,7 +137,7 @@
   .history .ctl, details.menu > summary { font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
   .history .range { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
   details.menu { position: relative; }
-  /* Logs tab (Modbus Bridge templates/tabs/logs.html): sub-tabs, level chips, filter bar, table. */
+  /* Logs tab (FranklinWH Modbus Bridge templates/tabs/logs.html): sub-tabs, level chips, filter bar, table. */
   .subtabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
   .subtabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
                     padding: 6px 12px; font-size: 13px; color: var(--muted); margin-bottom: -1px; }
@@ -266,7 +266,7 @@
 <aside class="sidebar">
   <div class="brand">
     <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
-    <div><b>modbus-bridge</b><small>Modbus TCP bridge</small></div>
+    <div><b>Modbus Connection Bridge</b><small>MBCB · Modbus TCP</small></div>
   </div>
   <nav class="side" role="tablist">
     <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
@@ -418,7 +418,7 @@ function show(value, point) {
    Each card is data: its rows name point keys. A row whose point the device does not
    have is left out; a card with no rows is left out; a point with no value shows "—"
    (rule 8). While the device is unreachable the cards keep the last good reading,
-   greyed, with when it was read, as Modbus Bridge does (its #497). */
+   greyed, with when it was read, as FranklinWH Modbus Bridge does (its #497). */
 
 /** The same point in the inverter models 103, 102 and 101 (three, split and single phase). */
 function inv(name) { return ["103", "102", "101"].map((m) => `${m}.${name}`); }
@@ -426,11 +426,11 @@ const DASH = [
   { id: "flow", title: "Power Flow Summary", type: "flow", rows: [
     { label: "Solar", key: "label.solar_total_power", kind: "solar" },
     { label: "Home", key: "label.home_load_power", kind: "home" },
-    // Modbus Bridge: battery_power_w is 714.DCW, > 0 discharging.
+    // FranklinWH Modbus Bridge: battery_power_w is 714.DCW, > 0 discharging.
     { label: "Battery", key: "714.DCW", kind: "battery" },
-    // Modbus Bridge: grid_power_w is 701.W, > 0 importing (docs/user/ui/dashboard.md).
+    // FranklinWH Modbus Bridge: grid_power_w is 701.W, > 0 importing (docs/user/ui/dashboard.md).
     { label: "Grid", key: "701.W", kind: "grid" } ] },
-  // Modbus Bridge reads 701; a device without it (a plain inverter) gives the same from model 103, 102 or 101.
+  // FranklinWH Modbus Bridge reads 701; a device without it (a plain inverter) gives the same from model 103, 102 or 101.
   { id: "ac", title: "AC Power", type: "pairs", acType: true, rows: [
     { label: "Voltage", keys: ["701.LNV", ...inv("PhVphA")] }, { label: "Current", keys: ["701.A", ...inv("A")] },
     { label: "Frequency", keys: ["701.Hz", ...inv("Hz")] }, { label: "Power Factor", keys: ["701.PF", ...inv("PF")] },
@@ -491,7 +491,7 @@ function rawOf(key) {
 /** "self_consumption" → "Self Consumption"; enums by name. */
 function words(v) {
   if (v && typeof v === "object") v = "name" in v ? v.name : v.value;
-  if (/^[A-Z]{2,3}$/.test(String(v))) return String(v);  // OK, TOU: as Modbus Bridge shows them
+  if (/^[A-Z]{2,3}$/.test(String(v))) return String(v);  // OK, TOU: as FranklinWH Modbus Bridge shows them
   return String(v).replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 const realKey = (key) => (key === "reserve" ? reserveKey() : key);
@@ -527,7 +527,7 @@ function acType() {
   if (v >= 380 && v <= 420) return "Three-Phase (400V Line-Line)";
   return "Unknown";
 }
-/** controller.py: 701.DERMode bits. No bit set is "—", not Modbus Bridge's "Grid Following (default)" (rule 8). */
+/** controller.py: 701.DERMode bits. No bit set is "—", not FranklinWH Modbus Bridge's "Grid Following (default)" (rule 8). */
 function gridMode() {
   const bits = rawOf("701.DERMode");
   if (bits === null) return null;
@@ -536,7 +536,7 @@ function gridMode() {
   if (bits & 1) return "Grid Following";
   return null;
 }
-/** Text of a value as Modbus Bridge shows it; null when there is none. */
+/** Text of a value as FranklinWH Modbus Bridge shows it; null when there is none. */
 function valueParts(key, opts = {}) {
   key = realKey(key);
   if (key === "701.DERMode") { const g = gridMode(); return g ? [g, ""] : null; }
@@ -697,7 +697,7 @@ function renderDashboard() {
     if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
     const title = el("div", { class: "card-label" }, card.title,
       card.acType ? el("span", { class: "sub-title" }, ` (${acType()})`) : null);
-    // Modbus Bridge greys these cards; we grey Live Points too, so "Charging" never reads as now (rule 8).
+    // FranklinWH Modbus Bridge greys these cards; we grey Live Points too, so "Charging" never reads as now (rule 8).
     const stale = offline && card.id !== "lifetime";
     return el("div", { class: "card" + (card.wide ? " wide" : "") + (stale ? " is-stale" : "") },
       stale ? el("div", { class: "stale-note" }, lastGoodText()) : null, title, cardBody(card, rows));
@@ -708,7 +708,7 @@ function renderDashboard() {
   return out;
 }
 
-/* Power History, Live (Modbus Bridge dashboard_tab.js): a buffer in the page, the last
+/* Power History, Live (FranklinWH Modbus Bridge dashboard_tab.js): a buffer in the page, the last
    180 samples, one per reading. A sample with the device unreachable is empty, so the
    chart shows a gap, never the last value repeated (rule 8). */
 const MAX_LIVE_POINTS = 180;
@@ -801,7 +801,7 @@ const modeBackgroundPlugin = {
 function makeChart(canvas) {
   const css = getComputedStyle(document.documentElement);
   const muted = css.getPropertyValue("--muted").trim(), gridLine = css.getPropertyValue("--line").trim();
-  const max = numOf("702.WDisChaRteMaxRtg") || 5000;   // the axis only: Modbus Bridge's `|| 5000`
+  const max = numOf("702.WDisChaRteMaxRtg") || 5000;   // the axis only: FranklinWH Modbus Bridge's `|| 5000`
   const line = (label, colour, fill, back) => ({ label, data: [], borderColor: colour, backgroundColor: back,
                                                   borderWidth: 1.5, tension: 0.3, pointRadius: 0, fill, spanGaps: false });
   const over = ([, label, colour]) => ({ label: label.split(" ")[0], data: [], borderColor: colour, backgroundColor: "transparent",
@@ -940,7 +940,7 @@ try {
   });
 } catch (e) { /* no theme events */ }
 
-/* topbar.html: the icons, drawn with Modbus Bridge's SVG paths. */
+/* topbar.html: the icons, drawn with FranklinWH Modbus Bridge's SVG paths. */
 const ICON = {
   grid: "M12 2 7 22M12 2l5 20M4 6h16M6.5 10h11M4 6v2M20 6v2M6.5 10v2M17.5 10v2M10 10l5.4 5.5M14 10l-5.4 5.5M8.6 15.5h6.8M7 22h10",
   solar: "M6 3h12l3 11H3z|M10 3 9 14M14 3l1 11M4.5 8.5h15M12 14v7M8 21h8",
@@ -1042,7 +1042,7 @@ function renderDevices() {
        el("span", { class: "state " + state.replace(" ", "-") }, state)),
     kv("Maker", id.manufacturer), kv("Model", id.model), kv("Serial", id.serial),
     kv("IP", w.host ? (w.port === 502 ? w.host : `${w.host}:${w.port}`) : null), kv("Unit", w.unit !== undefined ? String(w.unit) : null),
-    // SoC, not firmware, as Modbus Bridge (its #258); firmware is in the Explorer (model 1).
+    // SoC, not firmware, as FranklinWH Modbus Bridge (its #258); firmware is in the Explorer (model 1).
     kv("SoC", numOf("713.SoC") === null ? null : `${numOf("713.SoC")}%`, "713.SoC"),
     el("span", { class: "pills" },
       pill("Grid", "701.DERMode", g === "Grid Forming" ? "warn" : "ok"),
@@ -1320,13 +1320,13 @@ function renderAudit() {
       el("td", { class: "small" }, e.reason || ""))))];
 }
 
-/* Logs tab (Modbus Bridge templates/tabs/logs.html and static/js/logs_tab.js, 22a050b):
+/* Logs tab (FranklinWH Modbus Bridge templates/tabs/logs.html and static/js/logs_tab.js, 22a050b):
    sub-tabs; level chips with counts; search, level, source and device filters; Auto
    refresh; export as text or JSON (masked by the bridge); newest first, 100 a page. */
 const LOG_SECTIONS = [["app", "App log"], ["modbus", "Modbus"], ["integrations", "Integrations"],
                       ["writes", "Writes"], ["audit", "Audit"]];
 const LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
-/* The loggers each sub-tab shows; the App log shows them all, as Modbus Bridge's. */
+/* The loggers each sub-tab shows; the App log shows them all, as FranklinWH Modbus Bridge's. */
 const LOG_SOURCES = {
   modbus: /^(tmodbus|pymodbus|modbus_connection)(\.|$)|^modbus_bridge\.(poller|poll|service|sunspec|implemented|raw|probe|pics|writes)$/,
   integrations: /^(aiomqtt|httpx|uvicorn)(\.|$)|^modbus_bridge\.(mqtt|mqtt_publisher|mqtt_broker)$/,
@@ -1439,7 +1439,7 @@ function drawLogs() {
   fill(logsEl.querySelector(".srcsel"), "All sources", [...new Set(base.map((e) => e.name))].sort(), logView.source, shortSource);
   const devsel = logsEl.querySelector(".devsel");
   fill(devsel, "All devices", devices.map((d) => d.id), logView.device);
-  devsel.hidden = devices.length < 2;  // as Modbus Bridge: only with several devices
+  devsel.hidden = devices.length < 2;  // as FranklinWH Modbus Bridge: only with several devices
   const rows = filteredLines();
   const pages = Math.max(1, Math.ceil(rows.length / logView.size));
   logView.page = Math.min(logView.page, pages - 1);
@@ -1462,7 +1462,7 @@ function drawLogs() {
   return logsEl;
 }
 
-/** Writes: the control log (writes.py ControlLog), as Modbus Bridge's "Battery-control writes". */
+/** Writes: the control log (writes.py ControlLog), as FranklinWH Modbus Bridge's "Battery-control writes". */
 function renderWrites() {
   if (!controlLog) return [el("p", { class: "small" }, "Loading…")];
   if (controlLog.off) return [el("p", { class: "small" }, `No write log for this device: writes are ${controlLog.why}.`)];
@@ -1474,7 +1474,7 @@ function renderWrites() {
     el("td", { class: "small mono" }, detail(e)))))];
 }
 
-/* Home Assistant (Modbus Bridge's HA Entities page, static/js/ha_entities_tab.js): every
+/* Home Assistant (FranklinWH Modbus Bridge's HA Entities page, static/js/ha_entities_tab.js): every
    entity this bridge sends HA for the device, built by the publisher's own code. */
 let haData = null, haEl = null;
 const haView = { q: "", show: "all", topics: false };
@@ -1529,7 +1529,7 @@ function drawHa() {
   return haEl;
 }
 
-/** MQTT (Modbus Bridge Settings, MQTT Broker): the in-process publisher's broker and state,
+/** MQTT (FranklinWH Modbus Bridge Settings, MQTT Broker): the in-process publisher's broker and state,
  *  read only. The password is never sent to the page. */
 let mqttInfo = null;
 function renderMqtt() {

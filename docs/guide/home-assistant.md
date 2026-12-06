@@ -47,7 +47,7 @@ The device appears in Home Assistant under **Settings → Devices & services →
 
 ## The bridge's own device
 
-Beside each Modbus device, Home Assistant gets one device for the bridge itself, **modbus-bridge**, with two diagnostic entities, as Modbus Bridge and Direct Connect have:
+Beside each Modbus device, Home Assistant gets one device for the bridge itself, **Modbus Connection Bridge**, with two diagnostic entities, as FranklinWH Modbus Bridge and Direct Connect have:
 
 | Entity | What it shows |
 |---|---|
@@ -56,19 +56,19 @@ Beside each Modbus device, Home Assistant gets one device for the bridge itself,
 
 Neither goes unavailable when a device or the bridge is down, so both can still be read then. A separate publisher (`modbus-bridge mqtt`) publishes them too; for a second one against the same bridge, add `--no-bridge-device`.
 
-To be told when the bridge stops, add an automation in Home Assistant (the entity id may differ; check it under the modbus-bridge device):
+To be told when the bridge stops, add an automation in Home Assistant (the entity id may differ; check it under the Modbus Connection Bridge device. Installs from before the rename keep `sensor.modbus_bridge_bridge_heartbeat`, as Home Assistant keeps entity ids):
 
 ```yaml
-alias: modbus-bridge stopped
+alias: Modbus Connection Bridge stopped
 triggers:
   - trigger: template
     value_template: >
-      {{ now() - as_datetime(states('sensor.modbus_bridge_bridge_heartbeat'), now())
+      {{ now() - as_datetime(states('sensor.modbus_connection_bridge_bridge_heartbeat'), now())
          > timedelta(minutes=5) }}
 actions:
   - action: persistent_notification.create
     data:
-      message: "modbus-bridge has sent no heartbeat for 5 minutes."
+      message: "Modbus Connection Bridge has sent no heartbeat for 5 minutes."
 ```
 
 Home Assistant shows values with a suggested number of decimals for each unit (for example one for %, none for W, two for kWh). Your own setting for an entity in Home Assistant wins.

@@ -25,10 +25,10 @@ REPO_URL = "https://github.com/david2069/modbus-bridge"
 def _origin() -> dict[str, str]:
     """Who sent the discovery config, for Home Assistant's MQTT info."""
     try:
-        return {"name": "modbus-bridge", "sw_version": version("modbus-bridge"),
+        return {"name": "Modbus Connection Bridge", "sw_version": version("modbus-bridge"),
                 "support_url": REPO_URL}  # fmt: skip
     except PackageNotFoundError:
-        return {"name": "modbus-bridge", "support_url": REPO_URL}
+        return {"name": "Modbus Connection Bridge", "support_url": REPO_URL}
 
 
 ORIGIN = _origin()

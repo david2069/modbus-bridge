@@ -1,4 +1,6 @@
-# modbus-bridge
+# Modbus Connection Bridge
+
+**Modbus ConBridge**, or **MBCB** for short. Repository, package and command: `modbus-bridge`. Not to be confused with [FranklinWH Modbus Bridge](https://github.com/david2069/franklinwh-modbus-bridge), a sibling project for FranklinWH aGates only.
 
 A bridge for Modbus TCP energy devices: batteries, and solar and hybrid inverters.
 

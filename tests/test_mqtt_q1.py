@@ -277,6 +277,6 @@ def test_read_retained_through_the_inbox_skips_ha_status() -> None:
 def test_every_config_has_origin() -> None:
     config = json.loads(PUBLISHER.discovery(point("label.a", 1)).payload)
     assert config["origin"] == ORIGIN
-    assert ORIGIN["name"] == "modbus-bridge"
+    assert ORIGIN["name"] == "Modbus Connection Bridge"
     assert ORIGIN["support_url"] == "https://github.com/david2069/modbus-bridge"
     assert ORIGIN.get("sw_version")  # installed in the test environment

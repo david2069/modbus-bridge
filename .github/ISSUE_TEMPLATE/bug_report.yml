@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in modbus-bridge doesn't work as it should.
+description: Something in Modbus Connection Bridge doesn't work as it should.
 title: "[Bug]: "
 labels: ["bug", "untriaged"]
 body:
@@ -80,5 +80,5 @@ body:
       options:
         - label: I removed personal details (IPs, serials, location) from everything I pasted.
           required: true
-        - label: This is about modbus-bridge, not my inverter or battery maker's support.
+        - label: This is about Modbus Connection Bridge, not my inverter or battery maker's support.
           required: true

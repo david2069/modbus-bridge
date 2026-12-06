@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something modbus-bridge should do.
+description: Suggest something Modbus Connection Bridge should do.
 title: "[Feature]: "
 labels: ["enhancement", "untriaged"]
 body:
@@ -28,5 +28,5 @@ body:
     attributes:
       label: Before you submit
       options:
-        - label: This is about modbus-bridge, not my inverter or battery maker's support.
+        - label: This is about Modbus Connection Bridge, not my inverter or battery maker's support.
           required: true
