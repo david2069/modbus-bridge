@@ -177,6 +177,7 @@ def test_text_label_has_no_classes() -> None:
 def test_total_marks_lifetime_energy() -> None:
     assert sensor_classes(label("solar_energy", 10, "Wh", total=True)) == {
         "unit_of_measurement": "Wh",
+        "suggested_display_precision": 0,
         "device_class": "energy",
         "state_class": "total_increasing",
     }
@@ -185,3 +186,15 @@ def test_total_marks_lifetime_energy() -> None:
     assert sensor_classes(point("raw.TotWhInj", 10, "Wh", "uint32"))["device_class"] == (
         "energy_storage"
     )
+
+
+def test_display_precision_by_unit() -> None:
+    """Direct Connect #114: a SoC shown as 99.789474. HA gets a suggested number of decimals."""
+    assert (
+        sensor_classes(point("713.SoC", 87.5, "Pct", "uint16"))["suggested_display_precision"] == 1
+    )
+    assert sensor_classes(point("701.W", 1200, "W", "int16"))["suggested_display_precision"] == 0
+    assert (
+        sensor_classes(point("701.Hz", 50.01, "Hz", "uint16"))["suggested_display_precision"] == 2
+    )
+    assert "suggested_display_precision" not in sensor_classes(point("1.Mn", "X", None, "string"))

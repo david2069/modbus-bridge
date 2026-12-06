@@ -384,6 +384,29 @@ def create_app(
         disposition = {"Content-Disposition": f"attachment; filename={name}"}
         return Response(body, media_type=media, headers=disposition)
 
+    @app.get(f"{PREFIX}/devices/{{device_id}}/ha-entities", dependencies=auth)
+    async def ha_entities(device_id: str) -> dict[str, Any]:
+        """What Home Assistant is sent for each point: built by the publisher's own code,
+        so the page shows exactly the entities, ids, topics and classes HA gets."""
+        from .mqtt_publisher import DiscoveryPublisher, IdentityError
+
+        service = get_service(device_id)
+        config = getattr(app.state, "mqtt", None) or {"enabled": False}
+        prefix = config.get("prefix") or "modbus_bridge"
+        detail = _summary(service)
+        try:
+            publisher = DiscoveryPublisher(detail, prefix=prefix)
+        except IdentityError as err:
+            return {"publishing": bool(config.get("enabled")), "error": str(err), "entities": []}
+        points = snapshot_json(service)["points"]
+        return {
+            "publishing": bool(config.get("enabled")),
+            "prefix": prefix,
+            "device": publisher.device,
+            "availability_topic": publisher.availability_topic,
+            "entities": [publisher.entity(p) for p in points.values()],
+        }
+
     @app.get(f"{PREFIX}/mqtt", dependencies=auth)
     async def mqtt_status() -> dict[str, Any]:
         """The MQTT publisher run in this process (``--mqtt``): broker, state and counts.

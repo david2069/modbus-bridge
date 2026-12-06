@@ -66,6 +66,15 @@ HA_DEVICE_CLASSES: dict[str, str] = {
     "°C": "temperature",
 }
 
+#: Decimals Home Assistant shows for each HA unit (Direct Connect publish/entities.py, after
+#: its issue #114: SoC was shown as 99.789474). Only a suggestion: the value sent is unchanged,
+#: and a user's own setting in HA wins.
+HA_PRECISION: dict[str, int] = {
+    "%": 1, "°C": 1, "V": 1, "A": 1, "Ah": 1,
+    "W": 0, "VA": 0, "var": 0, "Wh": 0, "s": 0,
+    "kW": 2, "kWh": 2, "Hz": 2,
+}  # fmt: skip
+
 #: Models whose entities are enabled by default: measurements of inverters,
 #: meters, storage, batteries and DERs. Entities of other models (settings,
 #: curves) are created but disabled by default.
@@ -134,6 +143,8 @@ def sensor_classes(point: Mapping[str, Any]) -> dict[str, str]:
     ha_unit = HA_UNITS.get(units, units) if units else None
     if ha_unit:
         fields["unit_of_measurement"] = ha_unit
+    if ha_unit in HA_PRECISION:
+        fields["suggested_display_precision"] = HA_PRECISION[ha_unit]
     name = point.get("name", "")
     sunspec_type = point.get("type") or ""
     if ha_unit in ("Wh", "kWh"):
@@ -250,6 +261,27 @@ class DiscoveryPublisher:
         if model_id(key) == 1:
             payload["entity_category"] = "diagnostic"
         return Message(config_topic, json.dumps(payload, ensure_ascii=False))
+
+    def entity(self, point: Mapping[str, Any]) -> dict[str, Any]:
+        """One row of the web page's Home Assistant view: what HA is sent for this point."""
+        config = json.loads(self.discovery(point).payload)
+        return {
+            "key": point["key"],
+            "name": config["name"],
+            "unique_id": config["unique_id"],
+            "component": "sensor",
+            "config_topic": self.discovery(point).topic,
+            "state_topic": config["state_topic"],
+            "available_topic": config["availability"][1]["topic"],
+            "device_class": config.get("device_class"),
+            "state_class": config.get("state_class"),
+            "unit": config.get("unit_of_measurement"),
+            "precision": config.get("suggested_display_precision"),
+            "options": config.get("options"),
+            "category": config.get("entity_category"),
+            "enabled_by_default": config["enabled_by_default"],
+            "state": state_text(point.get("value")),
+        }
 
     def state(self, point: Mapping[str, Any]) -> list[Message]:
         """The availability and, if available, the value of one point."""
