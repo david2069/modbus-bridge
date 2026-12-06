@@ -386,7 +386,13 @@ async def write_point(
         except ModbusError:
             raise WriteFailed(err, before, None, read_back=False) from err
         raise WriteFailed(err, before, _plain(getattr(component, field)), read_back=True) from err
-    await component.async_update()
+    try:
+        await component.async_update()
+    except ModbusError as err:  # written, but not confirmed: never "nothing was written" (#12)
+        detail = (f"{key} written {asked}, but it could not be read back "
+                  f"({type(err).__name__}: {err}), so whether it changed is not known")  # fmt: skip
+        return {"ok": True, "dry": False, "confirmed": False, "before": before, "after": None,
+                "detail": detail}  # fmt: skip
     after = _plain(getattr(component, field))
     confirmed = after is not None and (
         after == asked if symbols else math.isclose(after, asked, rel_tol=1e-9, abs_tol=1e-9)
