@@ -242,3 +242,34 @@ def test_shipped_file_may_not_use_user_layer(tmp_path: Path) -> None:
     (tmp_path / "set.json").write_text(json.dumps(data))
     with pytest.raises(QuirkError, match="only for the user's own quirks"):
         load_sets([tmp_path / "set.json"])
+
+
+# #13: the test read obeys pause, "refused" and "not checked" (rule 7)
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [("paused", "paused"), ("refused", "refused"), ("recheck", "not been checked")],
+)
+def test_test_read_refused_while_not_readable(setup, state: str, message: str) -> None:
+    service, client, directory = setup
+    unit = service._unit
+    if state == "paused":
+        service.pause = {"until": None, "reason": "free the slot", "by": "test", "since": "x"}
+        asyncio.run(unit.disconnect())
+    elif state == "refused":
+        service.refused = "another device answers at this address"
+    else:
+        service._recheck = True
+    seen = len(unit.read_events)
+    item = reading("u-r-b", 1001, "b")
+    check = client.post(f"{BASE}/user-quirks/check", json={"kind": "reading", "item": item},
+                        headers=AUTH)  # fmt: skip
+    save = client.put(f"{BASE}/user-quirks/reading/u-r-b", json=item, headers=AUTH)
+    for answer in (check, save):
+        assert answer.status_code == 503, answer.text
+        assert message in answer.json()["detail"]
+    assert len(unit.read_events) == seen  # nothing was read
+    if state == "paused":
+        assert not unit.connected  # the paused link stays closed
+    assert not (directory / "unit1.json").exists()  # nothing saved

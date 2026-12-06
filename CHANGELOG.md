@@ -5,3 +5,7 @@ All notable changes to modbus-bridge are listed here, in the [Keep a Changelog](
 This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no tag); for the work before this date, see the git history and the merged pull requests (#2–#9).
 
 ## [Unreleased]
+
+### Fixed
+
+- Checking or saving a user reading no longer reads the device while its Modbus client is paused, refused or not yet checked after a lost link; it answers 503 with the reason, as the register reader does, and a paused link stays closed (#13).
