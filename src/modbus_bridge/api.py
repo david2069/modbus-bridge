@@ -259,6 +259,8 @@ def create_app(
             return await call
         except UserQuirksOff as err:
             raise HTTPException(status_code=409, detail=str(err)) from err
+        except NotReadable as err:  # paused, refused or not checked: no test read (#13)
+            raise HTTPException(status_code=503, detail=str(err)) from err
         except AuditError as err:
             raise HTTPException(status_code=500, detail=str(err)) from err
         except QuirkError as err:

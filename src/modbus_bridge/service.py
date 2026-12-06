@@ -297,20 +297,26 @@ class DeviceService:
         if not 1 <= count <= MAX_BLOCK or not 0 <= address or address + count > 65536:
             raise ValueError("address and count must stay within 0 to 65535, count 1 to 125")
         async with self._poll_lock:
-            if self.pause is not None:
-                raise NotReadable(f"Device {self.device_id!r} is {self.paused_text()}")
-            if self.poller is None:
-                raise NotReadable(f"Device {self.device_id!r} is not ready")
-            if self.refused is not None:
-                raise NotReadable(f"Device {self.device_id!r} is refused: {self.refused}")
-            if self._recheck:
-                raise NotReadable(
-                    f"Device {self.device_id!r} has not been checked since the link was lost; "
-                    "try again after the next poll"
-                )
+            self._check_readable()
             if table == "input":
                 return list(await self._unit.read_input_registers(address, count))
             return list(await self._unit.read_holding_registers(address, count))
+
+    def _check_readable(self) -> None:
+        """Raise ``NotReadable`` unless an on-demand read may use the link now (rule 7).
+
+        Taken with the poll lock held, by every read that is not a poll."""
+        if self.pause is not None:
+            raise NotReadable(f"Device {self.device_id!r} is {self.paused_text()}")
+        if self.poller is None:
+            raise NotReadable(f"Device {self.device_id!r} is not ready")
+        if self.refused is not None:
+            raise NotReadable(f"Device {self.device_id!r} is refused: {self.refused}")
+        if self._recheck:
+            raise NotReadable(
+                f"Device {self.device_id!r} has not been checked since the link was lost; "
+                "try again after the next poll"
+            )
 
     @property
     def implemented(self) -> ImplementedPoints:
@@ -495,6 +501,7 @@ class DeviceService:
         if kind == "reading":
             [reading] = [r for r in trial.all_readings if r.id == item["id"]]
             async with self._poll_lock:
+                self._check_readable()  # never reopen a paused or unchecked link (#13)
                 extra = await read_raw(self._unit, [reading])
             if extra[reading.id].error is not None:
                 raise QuirkError(f"test read of {reading.id} failed: {extra[reading.id].error}")
