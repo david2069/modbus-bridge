@@ -95,6 +95,7 @@ def test_changed_serial_refuses_the_device(setup, caplog) -> None:
         poll(service)
     assert unit.read_events == []  # not read again
     assert "SN-OTHER" in service.refused and "SN-PLACEHOLDER" in service.refused
+    assert service.refused_serial == "SN-OTHER"  # for the log export's mask (#16)
     assert all(s.value is None for s in service.poller.snapshot.values())
     assert sum("refused" in r.getMessage() for r in caplog.records) == 1
     client = TestClient(create_app({"unit1": service}, [TOKEN]))

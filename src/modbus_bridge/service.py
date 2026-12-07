@@ -244,6 +244,8 @@ class DeviceService:
         """The last poll failed unexpectedly (its traceback was logged once)."""
         self.refused: str | None = None
         """Why another device at this address is not read, once one was found."""
+        self.refused_serial: str | None = None
+        """The serial that other device reported, so the log export can mask it (#16)."""
         self.ready = False
         """Set up, checked and polling (``start`` was called)."""
         self.setup_error: str | None = None
@@ -445,6 +447,7 @@ class DeviceService:
         self._check_failing = False
         old, new = self.device.identity, found.identity
         if not same_device:
+            self.refused_serial = new.serial
             self.refused = (
                 f"another device answers at this address: it reports {_describe(new)}, "
                 f"but this bridge was started for {_describe(old)}. "
