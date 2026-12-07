@@ -3,6 +3,7 @@
 import asyncio
 import datetime as dt
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -135,3 +136,56 @@ def test_answer_that_is_not_a_list_skips_a_heartbeat_and_carries_on(tmp_path: Pa
     assert alive, "the heartbeat task ended"
     assert len(calls) > 3
     assert "modbus_bridge/bridge/heartbeat" in [t for t, _ in client.sent]
+
+
+# #17: a unique MQTT client id per install (FranklinWH Modbus Bridge #118)
+
+
+def connected_id(tmp_path: Path, **extra) -> str:
+    seen: list[str] = []
+    client = Client()
+
+    def connect(**kw):
+        seen.append(kw["identifier"])
+        return client
+
+    async def drive() -> None:
+        options = args(tmp_path)
+        for name, value in extra.items():
+            setattr(options, name, value)
+        task = asyncio.create_task(mqtt.run_bridge_device(
+            options, connect, httpx.MockTransport(lambda r: httpx.Response(200, json=[LIVE])),
+            Broker(host="192.0.2.20", port=1883), every=0.05))  # fmt: skip
+        await asyncio.sleep(0.1)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(drive())
+    return seen[0]
+
+
+def test_bridge_device_client_id_is_unique_per_start(tmp_path: Path) -> None:
+    first, second = connected_id(tmp_path), connected_id(tmp_path)
+    for one in (first, second):
+        assert re.fullmatch(r"modbus_bridge_bridge_[0-9a-f]{8}", one), one
+    assert first != second
+
+
+def test_client_id_is_saved_in_the_settings_folder(tmp_path: Path) -> None:
+    folder = tmp_path / "settings"
+    first = mqtt.bridge_client_id("modbus_bridge", folder)
+    assert (folder / "mqtt-client-id").read_text().strip() == first
+    assert mqtt.bridge_client_id("modbus_bridge", folder) == first
+
+
+def test_a_client_id_someone_set_is_kept(tmp_path: Path) -> None:
+    folder = tmp_path / "settings"
+    folder.mkdir()
+    (folder / "mqtt-client-id").write_text("my-broker-acl-id\n")
+    assert mqtt.bridge_client_id("modbus_bridge", folder) == "my-broker-acl-id"
+
+
+def test_run_with_settings_uses_the_saved_id(tmp_path: Path) -> None:
+    folder = tmp_path / "settings"
+    saved = mqtt.bridge_client_id("modbus_bridge", folder)
+    assert connected_id(tmp_path, bridge_client_id=saved) == saved

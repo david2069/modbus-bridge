@@ -284,7 +284,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 | Web page | `http://127.0.0.1:8080/` or `/ui` (`--listen-host`, `--listen-port`) |
 | REST API | `/api/v1/…`; the full list at `/docs` while the bridge runs ([The API](docs/guide/api.md)) |
 | API token | Only with Security on: the file given with `--token-file`; `data/bridge/token` in Docker Compose |
-| Settings and control logs | The folder given with `--settings`: `settings.json` and `control-<id>.jsonl` |
+| Settings and control logs | The folder given with `--settings`: `settings.json`, `control-<id>.jsonl` and `mqtt-client-id` (the bridge device's MQTT client id) |
 | Your own quirks | The folder given with `--user-quirks` |
 | Shipped quirk sets and PICS profiles | In the package: `$PKG/quirk_sets` and `$PKG/pics_profiles` ([route 2](#2-python)); `/app/quirk_sets` and `/app/pics_profiles` in Docker |
 | Logs | The terminal the bridge runs in; `docker compose logs modbus-bridge` in Docker Compose. More detail with `--log-level debug`. |

@@ -117,6 +117,10 @@ def test_publisher_gets_the_bridge_options(tmp_path) -> None:
     options = serve.publisher_args(ns, ["unit3"])
     assert (options.api_url, options.device_id, options.prefix, options.mqtt_host) == (
         "http://127.0.0.1:8120", ["unit3"], "p", "192.0.2.20")  # fmt: skip
+    assert options.bridge_client_id.startswith("p_bridge_")  # #17, no --settings: per start
+    ns.settings = tmp_path / "settings"
+    saved = serve.publisher_args(ns, ["unit3"]).bridge_client_id
+    assert (ns.settings / "mqtt-client-id").read_text().strip() == saved  # #17: kept
 
 
 # (4) and (5) the publisher in the server

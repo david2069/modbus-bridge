@@ -115,6 +115,7 @@ def publisher_args(args: argparse.Namespace, device_ids: list[str]) -> argparse.
         device_id=device_ids,
         prefix=args.mqtt_prefix,
         bridge_device=True,
+        bridge_client_id=mqtt.bridge_client_id(args.mqtt_prefix, getattr(args, "settings", None)),
         **{name: getattr(args, name) for name in mqtt.BROKER_OPTIONS},
     )
 
