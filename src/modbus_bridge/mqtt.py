@@ -437,6 +437,11 @@ async def run_bridge_device(
                             except httpx.HTTPError as err:
                                 # No heartbeat: HA sees it age (the point of it).
                                 _LOGGER.warning("Bridge heartbeat not sent: API: %s", err)
+                            except aiomqtt.MqttError:
+                                raise  # the broker: reconnect below
+                            except Exception as err:  # a bad answer must not end the loop (#18)
+                                _LOGGER.warning("Bridge heartbeat not sent: API answer: %s: %s",
+                                                type(err).__name__, err)  # fmt: skip
                             await asyncio.sleep(every)
                     finally:
                         listener.cancel()

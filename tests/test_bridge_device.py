@@ -87,3 +87,51 @@ def test_heartbeat_only_after_the_api_answers(tmp_path: Path) -> None:
 def test_no_heartbeat_when_the_api_hangs_or_fails(tmp_path: Path) -> None:
     client = run_loop(tmp_path, lambda request: httpx.Response(503))
     assert "modbus_bridge/bridge/heartbeat" not in [t for t, _ in client.sent]
+
+
+# #18: a bad API answer skips one heartbeat; the loop carries on
+
+
+def bad_then_good(bad: httpx.Response, count: int = 2):
+    calls = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return bad if len(calls) <= count else httpx.Response(200, json=[LIVE])
+
+    return answer, calls
+
+
+def run_and_watch(tmp_path: Path, answer) -> tuple[Client, bool]:
+    client = Client()
+
+    async def drive() -> bool:
+        task = asyncio.create_task(mqtt.run_bridge_device(
+            args(tmp_path), lambda **kw: client, httpx.MockTransport(answer),
+            Broker(host="192.0.2.20", port=1883), every=0.05))  # fmt: skip
+        await asyncio.sleep(0.4)
+        alive = not task.done()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return alive
+
+    return client, asyncio.run(drive())
+
+
+def test_non_json_answer_skips_a_heartbeat_and_carries_on(tmp_path: Path, caplog) -> None:
+    html = httpx.Response(200, text="<html>proxy error</html>")
+    answer, calls = bad_then_good(html)
+    client, alive = run_and_watch(tmp_path, answer)
+    assert alive, "the heartbeat task ended"
+    assert len(calls) > 3
+    beats = [t for t, _ in client.sent].count("modbus_bridge/bridge/heartbeat")
+    assert 1 <= beats <= len(calls) - 2  # none for the two bad answers
+    assert sum("Bridge heartbeat not sent" in r.getMessage() for r in caplog.records) >= 1
+
+
+def test_answer_that_is_not_a_list_skips_a_heartbeat_and_carries_on(tmp_path: Path) -> None:
+    answer, calls = bad_then_good(httpx.Response(200, json={"detail": "not a list"}))
+    client, alive = run_and_watch(tmp_path, answer)
+    assert alive, "the heartbeat task ended"
+    assert len(calls) > 3
+    assert "modbus_bridge/bridge/heartbeat" in [t for t, _ in client.sent]
