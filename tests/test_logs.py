@@ -129,3 +129,36 @@ def test_page_has_the_logs_tab(client: TestClient) -> None:  # noqa: F811
     assert 'data-tab="logs"' in page and 'data-tab="audit"' not in page
     for label in ("App log", "Modbus", "Integrations", "Writes", "Audit"):
         assert f'"{label}"]' in page
+
+
+# #16: every form of a serial is masked
+
+
+def test_mask_slug_and_case_forms_of_a_serial() -> None:
+    # Dashes make the slug (fwh_ab12_cd34) differ from the serial in more than case.
+    known = logbuffer.known_identifiers([{"serial": "FWH-AB12-CD34", "host": None}])
+    for text in (
+        "Publishing unit1 to MQTT under modbus_bridge/fwh_ab12_cd34",
+        "unique id fwh_ab12_cd34_713_soc",
+        "lower fwh-ab12-cd34 and mixed FwH-Ab12-cD34",
+    ):
+        out = logbuffer.mask(text, known).lower()
+        assert "ab12" not in out and "cd34" not in out, out
+        assert "<serial>" in out
+
+
+def test_mask_slug_of_a_serial_starting_with_a_digit() -> None:
+    known = logbuffer.known_identifiers([{"serial": "1005-0012-AB", "host": None}])
+    out = logbuffer.mask("unique id m1005_0012_ab_713_soc", known).lower()
+    assert "0012" not in out and "<serial>" in out
+
+
+def test_export_masks_a_refused_devices_serial(client: TestClient, service) -> None:  # noqa: F811
+    buf = logbuffer.LogBuffer()
+    client.app.state.log_buffer = buf
+    service.refused_serial = "SN-OTHER-9999"
+    message = ("Device unit1 refused: another device answers at this address: "
+               "it reports ExampleMaker ExampleModel SN-OTHER-9999")  # fmt: skip
+    buf.emit(record(message, logging.ERROR))
+    text = client.get("/api/v1/logs/export?format=text", headers=AUTH).text
+    assert "SN-OTHER-9999" not in text and "9999" not in text

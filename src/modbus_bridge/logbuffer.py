@@ -17,6 +17,8 @@ import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from .mqtt_publisher import slug
+
 #: Lines kept. FranklinWH Modbus Bridge keeps 500 in memory and the rest in its database; with no
 #: database here, the Logs tab's own limit (2000, logs_tab.js) is kept in memory.
 SIZE = 2000
@@ -77,21 +79,31 @@ def install(level: int | str) -> LogBuffer:
 
 
 def mask(text: str, known: Mapping[str, str]) -> str:
-    """Known serials and hosts first, then any IPv4 address except loopback (log_export.py)."""
+    """Known serials and hosts first, in any case, then any IPv4 address except loopback
+    (log_export.py). Masking too much is safe; too little leaks (#16)."""
     for value in sorted(known, key=len, reverse=True):
-        text = text.replace(value, known[value])
+        text = re.sub(re.escape(value), known[value], text, flags=re.IGNORECASE)
     return _IPV4.sub(lambda m: m.group(0) if m.group(0).startswith("127.") else IP, text)
 
 
+def _serial_forms(serial: str) -> set[str]:
+    """The serial as typed and as MQTT topics and unique ids spell it (``slug``), each
+    with its last 8 characters."""
+    forms = {serial, slug(serial).removeprefix("m") if serial[:1].isdigit() else slug(serial)}
+    return {f for form in forms for f in (form, form[-8:] if len(form) > 8 else form)}
+
+
 def known_identifiers(devices: Iterable[Mapping[str, Any]]) -> dict[str, str]:
-    """Each device's serial (and its last 8 characters) and host → its placeholder."""
+    """Each device's serial, in every form the bridge logs it, and host → its placeholder.
+
+    A device may also give ``refused_serial``: the serial of another device that answered
+    at its address."""
     known: dict[str, str] = {}
     for device in devices:
-        serial = str(device.get("serial") or "").strip()
-        if len(serial) >= 4:
-            known[serial] = SERIAL
-            if len(serial) > 8:
-                known[serial[-8:]] = SERIAL
+        for key in ("serial", "refused_serial"):
+            serial = str(device.get(key) or "").strip()
+            if len(serial) >= 4:
+                known.update(dict.fromkeys(_serial_forms(serial), SERIAL))
         host = str(device.get("host") or "").strip()
         if len(host) >= 3 and not host.startswith("127.") and host != "localhost":
             known[host] = IP

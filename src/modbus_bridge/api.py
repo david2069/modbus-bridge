@@ -379,7 +379,7 @@ def create_app(
         lines = logbuffer.select(log_buffer().lines(), **filters)
         known = logbuffer.known_identifiers(
             {"serial": s.device.identity.serial if s.device else None,
-             "host": (s.where or {}).get("host")}
+             "refused_serial": s.refused_serial, "host": (s.where or {}).get("host")}
             for s in services.values()
         )  # fmt: skip
         body = logbuffer.export(lines, known, filters, __version__, format)
