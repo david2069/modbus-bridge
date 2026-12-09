@@ -47,6 +47,17 @@ The broker's certificate and name are always checked; there is no way to turn th
 
 The device appears in Home Assistant under **Settings → Devices & services → MQTT**. Measurements (inverter, battery, meter) are enabled; settings and curves are created but disabled, and can be enabled one by one. When the publisher stops, the entities show as unavailable.
 
+## Last Command and Last Command Result
+
+For a device with a control log (the bridge started with `--settings`, [Writes](writes.md)), Home Assistant also gets two sensors on that device, as the Direct Connect bridge has:
+
+| Entity | What it shows |
+|---|---|
+| **Last Command** | The last write sent to the device, for example `704.WMaxLimPct → 70`. Attributes: when, and where it came from (`api`) |
+| **Last Command Result** | What came of it, for example `Confirmed: 704.WMaxLimPct → 70`. Attributes: `result` (one of `sent`, `accepted`, `confirmed`, `refused`, `failed`, for automations), `detail` (the full reason) and when |
+
+`accepted` means the device took the write but reads back another value, or could not be read back. Changing **Allow writes** and pausing the Modbus client are not commands. Both sensors come from the control log, so after a restart they show the last command again, and they stay readable while the device is down.
+
 ## The bridge's own device
 
 Beside each Modbus device, Home Assistant gets one device for the bridge itself, **Modbus Connection Bridge**, with two diagnostic entities, as FranklinWH Modbus Bridge and Direct Connect have:

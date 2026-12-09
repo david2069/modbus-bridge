@@ -124,11 +124,19 @@ class Live:
     """The point each sent config was built from."""
     latest: dict[str, dict[str, Any]] = field(default_factory=dict)
     """The latest value of each point."""
+    commands: bool = False
+    """Whether Last Command's two sensors were sent (#51 part C)."""
+    last_command: dict[str, Any] | None = None
+    """The Last Command payload last sent."""
 
     def resend(self, publisher: DiscoveryPublisher) -> list[Message]:
         messages = [publisher.discovery(p) for p in self.configured.values()]
+        if self.commands:
+            messages.extend(publisher.command_configs())
         for point in self.latest.values():
             messages.extend(publisher.state(point))
+        if self.commands and self.last_command is not None:
+            messages.extend(publisher.command_state(self.last_command))
         if self.configured:
             messages.append(publisher.online())
         return messages
@@ -206,10 +214,12 @@ async def remove_stale(
     publisher: DiscoveryPublisher,
     points: dict[str, Any],
     inbox: Inbox | None = None,
+    commands: bool = False,
 ) -> int:
-    """Delete this device's retained entities that ``points`` no longer has."""
+    """Delete this device's retained entities that ``points`` (and, with ``commands``,
+    Last Command) no longer has."""
     retained = await read_retained(client, publisher.config_filter, inbox=inbox)
-    stale = publisher.stale(retained, points)
+    stale = publisher.stale(retained, points, commands)
     for unique_id, messages in stale:
         await _publish(client, messages)
         _LOGGER.info("Removed stale entity %s from Home Assistant", unique_id)
@@ -263,8 +273,16 @@ async def follow(
                 latest.clear()
                 latest.update(points)
                 count = await _publish(client, publisher.snapshot(points))
+                live.commands = bool(data.get("commands"))
+                live.last_command = data.get("last_command")
+                if live.commands:
+                    command = live.last_command
+                    count += await _publish(client, [
+                        *publisher.command_configs(),
+                        *(publisher.command_state(command) if command else []),
+                    ])  # fmt: skip
                 _LOGGER.info("Snapshot: %d points, %d messages", len(points), count)
-                await remove_stale(client, publisher, points, inbox)
+                await remove_stale(client, publisher, points, inbox, live.commands)
             elif event.event == "change":
                 messages = []
                 # Without a value an enum point cannot be told from a number, so the
@@ -277,6 +295,10 @@ async def follow(
                         configured[data["key"]] = data
                 latest[data["key"]] = data
                 await _publish(client, [*messages, *publisher.state(data)])
+            elif event.event == "command":
+                live.last_command = data
+                if live.commands:
+                    await _publish(client, publisher.command_state(data))
             elif event.event == "removed":
                 sent.pop(data["key"], None)
                 configured.pop(data["key"], None)

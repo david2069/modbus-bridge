@@ -8,6 +8,7 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 
 ### Added
 
+- **Last Command** and **Last Command Result** in Home Assistant for each device with a control log (`--settings`), as the Direct Connect bridge has: the last write sent, and whether it was sent, accepted, confirmed, refused or failed, with the reason. Shown again after a restart (#51).
 - **Logs → Writes → Export CSV / Export JSON**, and `GET /api/v1/devices/<id>/control-log/export` with `since`, `until` and `limit`: the control log as a file, with serials and IP addresses masked, as FranklinWH Modbus Bridge's `/modbus-writes` (#51).
 - The control log now records, for each write, what was actually sent (the register address and the raw register values) and the device's reply (`ok`, or the error with its Modbus exception code), as FranklinWH Modbus Bridge's write audit does. Each row is saved before the request is sent; if it cannot be saved, nothing is sent. Rows are kept for 90 days, at most 200,000 (#51).
 

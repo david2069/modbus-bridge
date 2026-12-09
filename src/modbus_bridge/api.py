@@ -41,6 +41,7 @@ from .raw import MAX_BLOCK
 from .security import ALWAYS_PATHS, Security, is_trusted
 from .service import (
     AuditError,
+    CommandChanged,
     DeviceChanged,
     DeviceService,
     NotReadable,
@@ -73,6 +74,9 @@ def snapshot_json(service: DeviceService) -> dict[str, Any]:
         "device": service.device_id,
         "sequence": service.sequence,
         "points": {key: point_json(state) for key, state in sorted(points.items())},
+        # Home Assistant's Last Command (#51 part C): only with a control log.
+        "commands": service.commands,
+        "last_command": service.last_command(),
     }
 
 
@@ -93,6 +97,9 @@ async def event_stream(service: DeviceService, keepalive: float = KEEPALIVE) -> 
                 return
             if isinstance(item, DeviceChanged):
                 yield sse("device", service.sequence, {"identity": item.identity})
+                continue
+            if isinstance(item, CommandChanged):
+                yield sse("command", service.sequence, item.payload)
                 continue
             sequence, changes, removed = item
             for state in changes:
@@ -418,7 +425,8 @@ def create_app(
             "prefix": prefix,
             "device": publisher.device,
             "availability_topic": publisher.availability_topic,
-            "entities": [publisher.entity(p) for p in points.values()],
+            "entities": [publisher.entity(p) for p in points.values()]
+            + (publisher.command_entities(service.last_command()) if service.commands else []),
         }
 
     @app.get(f"{PREFIX}/mqtt", dependencies=auth)
