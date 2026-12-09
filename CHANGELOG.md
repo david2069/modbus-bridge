@@ -2,9 +2,13 @@
 
 All notable changes to modbus-bridge are listed here, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. Versions follow [Semantic Versioning](https://semver.org/).
 
-This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no tag); for the work before this date, see the git history and the merged pull requests (#2–#9).
+This file starts on 2026-12-06; for the work before this date, see the git history and the merged pull requests (#2–#9). Releases are git tags with a GitHub Release; nothing is published to PyPI or as a container image yet.
 
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-10
+
+The first release.
 
 ### Added
 
@@ -29,3 +33,6 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 - A poll that failed with an unexpected error (for example a rule that overflows) left the last values published as current. All points are now unavailable with the reason, and the error is logged once (#15).
 - Checking or saving a user reading no longer reads the device while its Modbus client is paused, refused or not yet checked after a lost link; it answers 503 with the reason, as the register reader does, and a paused link stays closed (#13).
 - A write that the device accepted but whose read-back then failed was reported as "nothing was written". It is now reported as written but not confirmed, with the read-back error, and the control log records the result (#12).
+
+[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/david2069/modbus-bridge/releases/tag/v0.1.0

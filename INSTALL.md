@@ -1,6 +1,6 @@
 # Installing Modbus Connection Bridge
 
-**State on 2026-12-05** (version 0.0.1; first written 2026-12-01). This is an early bridge for people comfortable with a terminal. It has been tested against the [FranklinWH gateway emulator](https://pypi.org/project/franklinwh-gateway-emulator/) only, never a real device. Things will change; check the date.
+**State on 2026-12-10** (release 0.1.0; first written 2026-12-01). This is an early bridge for people comfortable with a terminal. It has been tested against the [FranklinWH gateway emulator](https://pypi.org/project/franklinwh-gateway-emulator/) only, never a real device. Things will change; check the date.
 
 Two ways to run it. Pick one:
 
@@ -97,6 +97,7 @@ The repository has a `Dockerfile` and a `docker-compose.yml` that runs the bridg
    ```sh
    git clone https://github.com/david2069/modbus-bridge.git
    cd modbus-bridge
+   git checkout v0.1.0
    mkdir -p data/bridge data/mosquitto
    ```
 
@@ -137,8 +138,10 @@ The health check only asks the bridge's API whether it is up; it never reads the
 
 ```sh
 python3.12 -m venv ~/modbus-bridge-venv
-~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
+~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git@v0.1.0"
 ```
+
+`@v0.1.0` installs that release ([releases](https://github.com/david2069/modbus-bridge/releases)). Leave it out to install the latest `main`, which may hold changes that are not released yet.
 
 ### Run the bridge
 
@@ -240,14 +243,16 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 
 ## Upgrading
 
-- **Docker Compose:** `git pull`, then `docker compose up -d --build`.
+Read the [CHANGELOG](CHANGELOG.md) for the release first. Replace `v0.1.0` below with the new release's tag.
+
+- **Docker Compose:** `git fetch --tags && git checkout v0.1.0`, then `docker compose up -d --build`.
 - **Python:** stop the bridge (Ctrl-C), then:
 
   ```sh
-  ~/modbus-bridge-venv/bin/pip install --upgrade --force-reinstall "git+https://github.com/david2069/modbus-bridge.git"
+  ~/modbus-bridge-venv/bin/pip install --upgrade "git+https://github.com/david2069/modbus-bridge.git@v0.1.0"
   ```
 
-  `--force-reinstall` is needed because `main` keeps the version number 0.0.1. Then start the bridge again.
+  Then start the bridge again. To follow `main` instead, leave out `@v0.1.0` and add `--force-reinstall`: `main` keeps the last release's version number until the next release.
 - **What is kept:** the token file (if you made one), the settings folder (`--settings`, with the "Allow writes" switches, pauses and control logs) and the user-quirks folder (`--user-quirks`). They are outside the package. The control log moved from `control-<id>.jsonl` files into `modbus-bridge.db` in the same folder: the bridge copies the old files in by itself and leaves them as they are.
 
 ## Uninstalling
