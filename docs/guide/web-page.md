@@ -26,7 +26,7 @@ The **Quirks** tab has a list of kinds on the left, each with its count: quirk s
 
 ![Quirks tab](../images/install/ui-quirks.png)
 
-The **Logs** tab is built as FranklinWH Modbus Bridge's, with five sub-tabs:
+The **Logs** tab is built on FranklinWH Modbus Bridge's App log (level chips, filters, Auto, export, paging), with five sub-tabs; Modbus, Integrations and Audit are this bridge's own:
 
 1. **App log:** every line the bridge has logged since it started (the latest 2000), newest first. The level chips show counts and filter by level; search, level and source narrow it further. **Auto** fetches new lines at each refresh. **Export text** and **Export JSON** save the lines the filter shows, with serials and IP addresses masked, ready to attach to an issue.
 2. **Modbus:** the same, only the Modbus lines (polling, discovery, the Modbus library).

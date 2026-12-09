@@ -150,7 +150,9 @@ def create_app(
 
     @app.middleware("http")
     async def trusted_networks(request: Request, call_next: Any) -> Any:
-        """With Security off, only the trusted networks may connect (as Direct Connect)."""
+        """With Security off, only the trusted networks may connect (Direct Connect's list).
+
+        Unlike Direct Connect, they are not checked when Security is on (#46)."""
         host = request.client.host if request.client else None
         path = request.url.path
         if security.on or path in ALWAYS_PATHS or is_trusted(host):

@@ -1,4 +1,8 @@
-"""The Security switch, as in franklinwh-direct-connect-bridge (``security.py``, 69cc898).
+"""The Security switch, named after franklinwh-direct-connect-bridge's (``security.py``, 69cc898).
+
+Only the trusted-network list and the 403 logging are the same as there. Direct Connect's "on"
+is sign-in with accounts and roles, and it checks the trusted networks with Security on too;
+this bridge's "on" is one API token (#46).
 
 Off (the default here; owner, 2026-12-05): no sign-in, and only the trusted networks
 may connect: the private ranges and loopback, Direct Connect's list for a new install.

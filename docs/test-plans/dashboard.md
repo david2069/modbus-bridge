@@ -15,9 +15,9 @@ User-visible only. MIT, the same owner; credited in THIRD_PARTY_NOTICES.md.
 
 | Modbus Bridge | modbus-bridge, this step | Source of each value |
 |---|---|---|
-| Sidebar: Dashboard, Logs, Schedule, Home Assistant, Settings; brand, version, links at the foot | Sidebar: **Dashboard**, **Explorer** (the current points table, MB's name for it), Quirks, Audit log, Settings | — |
+| Sidebar: Dashboard, System view, SunSpec Explorer, Logs, Sequencer, Schedule, Home Assistant, Energy Costs, Settings, Guide (corrected 2026-12-09 from MB 83fbeed `partials/sidebar.html`); brand, version, links at the foot | Sidebar: **Dashboard**, **Explorer** (the current points table, MB's name for it), Quirks, Audit log, Settings | — |
 | Top bar: GRID · SOLAR · LOAD · battery state dots, "Connected", the time | The same | `label.grid_connection_status`, `label.solar_total_power`, `label.home_load_power`, `label.battery_inverter_state`; the device's state |
-| Device bar: Viewing, Model, Serial, IP, Unit, FW; Grid and Inverter pills | The same | Model 1, the device's address; `label.grid_connection_status`, `701.InvSt` |
+| Device bar: Viewing, Model, Serial, IP, Unit, SoC (corrected 2026-12-09: SoC, not FW, at MB 83fbeed `dashboard_tab.js:1522`); Grid and Inverter pills | The same | Model 1, the device's address; `label.grid_connection_status`, `701.InvSt` |
 | Power Flow Summary: Solar, Home, Battery, Grid, each with Generating/Consuming/Discharging/Importing… | The same, the same words and colours | `label.solar_total_power`, `label.home_load_power`, `label.battery_power_fine` (> 0 discharging), `701.W` (> 0 importing; the family's grid power: franklinwh-modbus `tools/franklinwh_control_standalone.py:522`) |
 | AC Power: Voltage, Frequency, Apparent, Current, Power Factor, Reactive | The same | `701.LNV`, `701.Hz`, `701.VA`, `701.A`, `701.PF`, `701.Var` |
 | Battery State of Charge: ring; Active reserve, SoH, Mode | The same | `713.SoC`, `label.battery_reserve_active`, `713.SoH`, `label.battery_operating_mode` |

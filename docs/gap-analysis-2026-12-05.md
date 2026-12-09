@@ -5,8 +5,8 @@ Date: 2026-12-05. Read-only review. Nothing was edited, run or connected.
 Versions read:
 
 1. This bridge (modbus-bridge), main at 2d90beb plus the uncommitted Power History Live work (treated as done).
-2. MB: `~/dev/franklinwh-modbus-bridge` at 22a050b (CHANGELOG 0.2.76).
-3. DC: `~/dev/franklinwh-direct-connect-bridge` at 69cc898c.
+2. MB: franklinwh-modbus-bridge at 22a050b (CHANGELOG 0.2.76).
+3. DC: franklinwh-direct-connect-bridge at 69cc898c.
 
 Filter used (owner's rule): only what a user sees (screens, names, states, retries, what HA shows). The siblings' sync library parts (controllers, `to_thread`, library pins, the vendored reader's internals) are left out.
 
@@ -68,7 +68,7 @@ MB paths are under `src/franklinwh_bridge/` unless they start with `docs/`. DC p
 |---|---|---|---|---|---|---|---|---|
 | 16 | **HA instances + Home Assistant page** (read entities from HA, expose to the scheduler, check this bridge's entities in HA's registry: Not in HA / Disabled / Other id / Diagnostic) | `api/ha_api.py`; `templates/tabs/ha_entities.html`; `static/js/ha_entities_tab.js`; `docs/user/ui/home-assistant-page.md` | `templates/tabs/ha.html`; `ha_instances.py`; `ha_entities.py` | None | An HA connection (URL + token, or Supervisor), the page. The registry check alone is the most useful generic part | G | Supervisor token on the add-on (Q4) or a user token | M |
 | 17 | **HA dashboard card YAML** (copy-paste card, never a guessed entity id) | `publish/dashboard_yaml.py`; `api/ha_api.py` `GET /dashboard-yaml` | `ha_dashboard.py` | None | Generator and a copy button | G | 16 for real entity ids | S |
-| 18 | **MQTT settings in the page** (status, edit broker, test, detect broker, namespace, republish, unpublish, topics) | `api/mqtt_api.py`; `templates/tabs/settings.html:762`; `docs/user/ui/settings-home-assistant.md` "MQTT Broker" | `templates/tabs/mqtt.html` (also scans for other publishers on the broker) | CLI options only (`mqtt.py:399-413`); no MQTT state shown in the page | A status read-out first (S), then edit/test/republish (M). Keep the rule "password never returned by the API" (`docs/design.md` "Not copied") | G | Status: none. Editing: a settings store (`--settings` exists) | M |
+| 18 | **MQTT settings in the page** (status, edit broker, test, detect broker, namespace, republish, unpublish, topics) | `api/mqtt_api.py`; `templates/tabs/settings.html:1227`; `docs/user/ui/settings-home-assistant.md` "MQTT Broker" | `templates/tabs/mqtt.html` (also scans for other publishers on the broker) | CLI options only (`mqtt.py:399-413`); no MQTT state shown in the page | A status read-out first (S), then edit/test/republish (M). Keep the rule "password never returned by the API" (`docs/design.md` "Not copied") | G | Status: none. Editing: a settings store (`--settings` exists) | M |
 | 19 | **Publishing groups** (choose which entities go to HA) | `api/groups_api.py`; `docs/user/ui/settings-home-assistant.md` "Publishing Groups" | MQTT tab entity groups | One rule: `enabled_by_default` (`mqtt_publisher.py:93`); every implemented point is published | Groups by SunSpec model or label, switchable, with clean removal | G | 18 | M |
 | 20 | **Two-way HA entities** (number, select, button) | `publish/entities.py`, `publish/command_handler.py` | `docs/guide/home-assistant.md:218` "Controls (writable)" | Sensors only; REST write API for 704.WMaxLimPct (Q6a) | Command topics, read-back, the Q6 guards | G for SunSpec 704 points; F for modes and reserve | Q6 | M |
 | 21 | **Devices at run time** (add, edit, remove, test, enable, default; poll interval) | `api/gateways_api.py`; `templates/tabs/settings.html:211`; `docs/user/ui/settings-site-gateways.md` | Settings → Gateways (`docs/guide/multi-gateway.md`) | `--devices FILE` and a restart (`docs/test-plans/q5-several-devices.md:38`) | Add/edit/remove in the page, a test probe (the bridge already has `probe.py`) | G | A settings store | M |

@@ -66,8 +66,9 @@ HA_DEVICE_CLASSES: dict[str, str] = {
     "°C": "temperature",
 }
 
-#: Decimals Home Assistant shows for each HA unit (Direct Connect publish/entities.py, after
-#: its issue #114: SoC was shown as 99.789474). Only a suggestion: the value sent is unchanged,
+#: Decimals Home Assistant shows for each HA unit: Direct Connect's idea and values for SoC,
+#: °C, V, W, ms, kWh and Hz (publish/entities.py, its #114: SoC was shown as 99.789474),
+#: extended here to more units and to every %. Only a suggestion: the value sent is unchanged,
 #: and a user's own setting in HA wins.
 HA_PRECISION: dict[str, int] = {
     "%": 1, "°C": 1, "V": 1, "A": 1, "Ah": 1,
