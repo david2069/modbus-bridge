@@ -182,7 +182,8 @@ def create_app(
 
     @app.get(f"{PREFIX}/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok"}
+        # The version too, as both siblings' health checks report it (#48).
+        return {"status": "ok", "version": __version__}
 
     @app.get(f"{PREFIX}/devices", dependencies=auth)
     async def devices() -> list[dict[str, Any]]:

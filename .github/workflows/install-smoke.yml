@@ -1,0 +1,165 @@
+name: Install smoke
+# #48: the install routes in INSTALL.md, each on a fresh runner, with and without a broker:
+# Docker Compose as written (bridge + its Mosquitto), the Docker image with no broker, and a
+# plain pip install from a clean export into a fresh venv. tools/install_smoke.py then checks
+# health and version, that the device polls, MQTT discovery on the broker, and the log.
+# Job names and checks follow the shared fwh-tools "install-smoke" spec, as in
+# franklinwh-direct-connect-bridge and franklinwh-modbus-bridge.
+#
+# The device is always franklinwh-gateway-emulator on the runner (rule 6), started as
+# INSTALL.md "Try it without a device" does. Never a real device.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EMULATOR: franklinwh-gateway-emulator==0.3.3
+  PAHO: paho-mqtt==2.1.0
+
+jobs:
+  docker:
+    name: docker-${{ matrix.mqtt && 'mqtt' || 'nomqtt' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mqtt: [true, false]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version under test
+        run: echo "VERSION=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_ENV"
+
+      # On every interface, so the container reaches it through host.docker.internal.
+      - name: Start the emulator
+        run: |
+          python -m venv "$RUNNER_TEMP/emulator" && "$RUNNER_TEMP/emulator/bin/pip" install -q "$EMULATOR" "$PAHO"
+          nohup "$RUNNER_TEMP/emulator/bin/franklinwh-emulator" serve --host 0.0.0.0 --port 5502 \
+            --setup in-service --no-control > "$RUNNER_TEMP/emulator.log" 2>&1 &
+
+      # INSTALL.md route 1, steps 1-6 as written. Step 5's device address becomes the
+      # emulator's, with the aGate PICS profile; host.docker.internal is mapped by an
+      # override, the only file added.
+      - name: docker compose up -d --build
+        if: matrix.mqtt
+        run: |
+          mkdir -p data/bridge data/mosquitto
+          python3 -c "import secrets; print(secrets.token_urlsafe(32))" > data/bridge/token
+          printf '%s\n' 'smoke-broker-password' > data/bridge/mqtt-password
+          chmod 600 data/bridge/*
+          cp data/bridge/token data/bridge/mqtt-password "$RUNNER_TEMP/"
+          docker compose run --rm mosquitto mosquitto_passwd -c -b /mosquitto/data/passwd modbus-bridge "$(cat data/bridge/mqtt-password)"
+          sudo chown -R 10001:10001 data/bridge
+          sed -i -e 's/--device-host=192.0.2.10/--device-host=host.docker.internal/' \
+                 -e 's/--device-port=502/--device-port=5502\n      - --pics=\/app\/pics_profiles\/SM-000028.json/' docker-compose.yml
+          printf 'services:\n  modbus-bridge:\n    extra_hosts:\n      - "host.docker.internal:host-gateway"\n' > docker-compose.override.yml
+          docker compose up -d --build
+
+      # The same image with no broker anywhere, Security off (the default).
+      - name: docker run with no broker
+        if: ${{ !matrix.mqtt }}
+        run: |
+          docker build -t modbus-bridge:smoke .
+          docker run -d --name modbus-bridge-smoke -p 127.0.0.1:8080:8080 \
+            --add-host host.docker.internal:host-gateway modbus-bridge:smoke \
+            run --device-host host.docker.internal --device-port 5502 --unit 1 \
+            --quirks /app/quirk_sets --pics /app/pics_profiles/SM-000028.json \
+            --listen-host 0.0.0.0 --listen-port 8080
+
+      - name: Smoke check
+        run: |
+          if [ "${{ matrix.mqtt }}" = true ]; then
+            extra=(--token-file "$RUNNER_TEMP/token" --mqtt 127.0.0.1:1883 --mqtt-user modbus-bridge
+                   --mqtt-password-file "$RUNNER_TEMP/mqtt-password"
+                   --log-cmd "docker compose logs --no-color --no-log-prefix modbus-bridge")
+          else
+            extra=(--log-cmd "docker logs modbus-bridge-smoke 2>&1")
+          fi
+          "$RUNNER_TEMP/emulator/bin/python" tools/install_smoke.py --base http://127.0.0.1:8080 \
+            --version "$VERSION" --out smoke-out "${extra[@]}"
+
+      - name: Emulator log
+        if: always()
+        run: cp "$RUNNER_TEMP/emulator.log" smoke-out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-smoke-docker-${{ matrix.mqtt && 'mqtt' || 'nomqtt' }}
+          path: smoke-out/
+          if-no-files-found: warn
+
+  python:
+    name: python-${{ matrix.mqtt && 'mqtt' || 'nomqtt' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mqtt: [true, false]
+    steps:
+      - uses: actions/checkout@v4
+
+      # The floor pyproject declares.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version under test
+        run: echo "VERSION=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_ENV"
+
+      - name: Start the emulator
+        run: |
+          python -m venv "$RUNNER_TEMP/emulator" && "$RUNNER_TEMP/emulator/bin/pip" install -q "$EMULATOR" "$PAHO"
+          nohup "$RUNNER_TEMP/emulator/bin/franklinwh-emulator" serve --host 127.0.0.1 --port 5502 \
+            --setup in-service --no-control > "$RUNNER_TEMP/emulator.log" 2>&1 &
+
+      - name: Broker
+        if: matrix.mqtt
+        run: docker run -d --name mosquitto -p 1883:1883 eclipse-mosquitto:2 mosquitto -c /mosquitto-no-auth.conf
+
+      # INSTALL.md route 2, from a clean export so nothing outside the package helps it along.
+      - name: pip install into a fresh venv
+        run: |
+          mkdir -p "$RUNNER_TEMP/export" && git archive HEAD | tar -x -C "$RUNNER_TEMP/export"
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "$RUNNER_TEMP/export"
+
+      - name: modbus-bridge run
+        run: |
+          PKG=$("$RUNNER_TEMP/venv/bin/python" -c "import modbus_bridge, os; print(os.path.dirname(modbus_bridge.__file__))")
+          cd "$RUNNER_TEMP"
+          nohup "$RUNNER_TEMP/venv/bin/modbus-bridge" run \
+            --device-host 127.0.0.1 --device-port 5502 --unit 1 \
+            --quirks "$PKG/quirk_sets" --pics "$PKG/pics_profiles/SM-000028.json" \
+            ${{ matrix.mqtt && '--mqtt --mqtt-host 127.0.0.1 --mqtt-port 1883' || '' }} \
+            > "$GITHUB_WORKSPACE/bridge.log" 2>&1 &
+
+      - name: Smoke check
+        run: |
+          "$RUNNER_TEMP/emulator/bin/python" tools/install_smoke.py --base http://127.0.0.1:8080 \
+            --version "$VERSION" --log bridge.log --out smoke-out \
+            ${{ matrix.mqtt && '--mqtt 127.0.0.1:1883' || '' }}
+
+      - name: Emulator log
+        if: always()
+        run: cp "$RUNNER_TEMP/emulator.log" smoke-out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-smoke-python-${{ matrix.mqtt && 'mqtt' || 'nomqtt' }}
+          path: smoke-out/
+          if-no-files-found: warn
