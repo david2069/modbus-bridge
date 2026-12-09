@@ -33,6 +33,9 @@ from fastapi.responses import (
 from modbus_connection import ModbusError, ModbusExceptionError
 
 from . import __version__, logbuffer
+from .control_log import MAX_ROWS as CONTROL_LOG_ROWS
+from .control_log import SCHEMA_VERSION as CONTROL_LOG_SCHEMA
+from .control_log import export as export_control_log
 from .quirks import QuirkError
 from .raw import MAX_BLOCK
 from .security import ALWAYS_PATHS, Security, is_trusted
@@ -359,6 +362,14 @@ def create_app(
         buffer = getattr(app.state, "log_buffer", None)
         return buffer if buffer is not None else logbuffer.install(logging.INFO)
 
+    def known_identifiers() -> dict[str, str]:
+        """Every device's serials and host, for masking an export."""
+        return logbuffer.known_identifiers(
+            {"serial": s.device.identity.serial if s.device else None,
+             "refused_serial": s.refused_serial, "host": (s.where or {}).get("host")}
+            for s in services.values()
+        )  # fmt: skip
+
     @app.get(f"{PREFIX}/logs", dependencies=auth)
     async def logs(
         limit: Annotated[int, Query(ge=1, le=logbuffer.SIZE)] = logbuffer.SIZE,
@@ -380,11 +391,7 @@ def create_app(
         """The Logs tab's filter as a file; serials and IP addresses masked (log_export.py)."""
         filters = {"level": level, "source": source, "device": device, "search": search}
         lines = logbuffer.select(log_buffer().lines(), **filters)
-        known = logbuffer.known_identifiers(
-            {"serial": s.device.identity.serial if s.device else None,
-             "refused_serial": s.refused_serial, "host": (s.where or {}).get("host")}
-            for s in services.values()
-        )  # fmt: skip
+        known = known_identifiers()
         body = logbuffer.export(lines, known, filters, __version__, format)
         name = f"modbus_bridge_log.{'json' if format == 'json' else 'txt'}"
         media = "application/json" if format == "json" else "text/plain; charset=utf-8"
@@ -433,6 +440,38 @@ def create_app(
         if access.log is None:
             return {"off": True, "why": access.source, "entries": []}
         return {"off": False, "entries": access.log.entries()}
+
+    @app.get(f"{PREFIX}/devices/{{device_id}}/control-log/export", dependencies=auth)
+    async def control_log_export(
+        device_id: str,
+        since: Annotated[float | None, Query(description="Unix time, inclusive")] = None,
+        until: Annotated[float | None, Query(description="Unix time, inclusive")] = None,
+        limit: Annotated[int, Query(ge=1, le=CONTROL_LOG_ROWS)] = CONTROL_LOG_ROWS,
+        format: Literal["csv", "json"] = "csv",  # noqa: A002
+    ) -> Response:
+        """The control log as a file, as FranklinWH Modbus Bridge's ``/modbus-writes``:
+        the newest ``limit`` rows between ``since`` and ``until``, oldest first; serials
+        and IP addresses masked, as the Logs export (#51)."""
+        service = get_service(device_id)
+        access = service.write_access
+        if access.log is None:
+            raise HTTPException(
+                status_code=404, detail=f"No control log: writes are {access.source}"
+            )
+        try:
+            entries = access.log.entries(since=since, until=until, limit=limit)
+        except OSError as err:
+            raise HTTPException(
+                status_code=500, detail=f"control log {access.log.path}: {err}"
+            ) from err
+        known = known_identifiers()
+        filters = {"since": since, "until": until, "limit": limit}
+        body = export_control_log(entries, known, filters, device_id, __version__, format)
+        name = f"modbus_bridge_control_log_{device_id}.{format}"
+        media = "application/json" if format == "json" else "text/csv; charset=utf-8"
+        headers = {"Content-Disposition": f"attachment; filename={name}",
+                   "X-Schema-Version": str(CONTROL_LOG_SCHEMA)}  # fmt: skip
+        return Response(body, media_type=media, headers=headers)
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/settings", dependencies=auth)
     async def settings(device_id: str) -> dict[str, Any]:

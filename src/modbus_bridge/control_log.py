@@ -12,12 +12,17 @@ older ``control-<id>.jsonl`` is imported once and left as it is.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import sqlite3
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from . import logbuffer
 
 DB_FILE = "modbus-bridge.db"
 #: Rows kept: 90 days, and at most this many (franklinwh-modbus-bridge's limits).
@@ -130,9 +135,12 @@ class ControlLog:
             raise OSError(f"{type(err).__name__}: {err}") from err
         return {"time": _time(ts), "who": who, "action": action, **fields}
 
-    def entries(self, since: float | None = None, until: float | None = None) -> list[dict]:
+    def entries(
+        self, since: float | None = None, until: float | None = None, limit: int | None = None
+    ) -> list[dict]:
         """This device's rows, oldest first, as the file log gave them plus the new
-        fields. ``since`` and ``until`` are Unix times, inclusive."""
+        fields. ``since`` and ``until`` are Unix times, inclusive; ``limit`` keeps the
+        newest rows."""
         query = "SELECT * FROM control_log WHERE device = ?"
         args: list[Any] = [self.device_id]
         if since is not None:
@@ -145,6 +153,9 @@ class ControlLog:
             conn = self._connect()
             try:
                 conn.row_factory = sqlite3.Row
+                if limit is not None:
+                    query = f"SELECT * FROM ({query} ORDER BY ts DESC, id DESC LIMIT ?)"
+                    args = [*args, limit]
                 rows = conn.execute(query + " ORDER BY ts, id", args).fetchall()
             finally:
                 conn.close()
@@ -159,6 +170,52 @@ class ControlLog:
             entry.update(json.loads(row["fields"]))
             out.append(entry)
         return out
+
+
+#: Export schema version (as franklinwh-modbus-bridge's /modbus-writes): bump when a
+#: column changes.
+SCHEMA_VERSION = 1
+CSV_COLUMNS = ("time", "who", "source", "action", "slug", "address", "values", "reply",
+               "exception_code", "before", "asked", "after", "confirmed", "status", "error",
+               "detail")  # fmt: skip
+
+
+def _masked(value: Any, known: Mapping[str, str]) -> Any:
+    if isinstance(value, str):
+        return logbuffer.mask(value, known)
+    if isinstance(value, dict):
+        return {k: _masked(v, known) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_masked(v, known) for v in value]
+    return value
+
+
+def export(
+    entries: list[dict[str, Any]],
+    known: Mapping[str, str],
+    filters: Mapping[str, Any],
+    device_id: str,
+    version: str,
+    fmt: str,
+) -> str:
+    """The rows as CSV or JSON, with serials and IP addresses masked as the Logs export
+    masks them (a trusted-network ``who`` names an address)."""
+    rows = [_masked(entry, known) for entry in entries]
+    if fmt == "json":
+        head = {"schema_version": SCHEMA_VERSION, "bridge_version": version,
+                "device": device_id, "exported": _time(time.time()),
+                "filters": {k: v for k, v in filters.items() if v is not None},
+                "count": len(rows), "masked": "serials and IP addresses"}  # fmt: skip
+        return json.dumps({**head, "entries": rows}, indent=2, ensure_ascii=False) + "\n"
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow([*CSV_COLUMNS, "other"])
+    for row in rows:
+        cells = [json.dumps(row[k]) if k == "values" and k in row else row.get(k, "")
+                 for k in CSV_COLUMNS]  # fmt: skip
+        other = {k: v for k, v in row.items() if k not in CSV_COLUMNS}
+        writer.writerow([*cells, json.dumps(other, ensure_ascii=False) if other else ""])
+    return buffer.getvalue()
 
 
 _INSERT = (

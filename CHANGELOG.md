@@ -8,6 +8,7 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 
 ### Added
 
+- **Logs → Writes → Export CSV / Export JSON**, and `GET /api/v1/devices/<id>/control-log/export` with `since`, `until` and `limit`: the control log as a file, with serials and IP addresses masked, as FranklinWH Modbus Bridge's `/modbus-writes` (#51).
 - The control log now records, for each write, what was actually sent (the register address and the raw register values) and the device's reply (`ok`, or the error with its Modbus exception code), as FranklinWH Modbus Bridge's write audit does. Each row is saved before the request is sent; if it cannot be saved, nothing is sent. Rows are kept for 90 days, at most 200,000 (#51).
 
 - `GET /api/v1/health` also returns the bridge's `version`, as both sibling bridges' health checks do. Every pull request now installs the bridge by each route in INSTALL.md (Docker Compose, Docker, pip; with and without a broker) against the FranklinWH gateway emulator and checks that it starts, polls and publishes to MQTT (#48).
