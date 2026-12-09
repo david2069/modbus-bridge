@@ -35,7 +35,7 @@ Install:
 
 ```sh
 python3.12 -m venv ~/modbus-bridge-venv
-~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git"
+~/modbus-bridge-venv/bin/pip install "git+https://github.com/david2069/modbus-bridge.git@v0.1.0"
 ```
 
 Run it. Replace `192.0.2.10` with your device's address:

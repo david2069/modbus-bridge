@@ -12,7 +12,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 
-from modbus_bridge import cli, mqtt, serve
+from modbus_bridge import __version__, cli, mqtt, serve
 from modbus_bridge.mqtt_publisher import IdentityError
 
 
@@ -42,7 +42,7 @@ def test_command_reaches_its_code(monkeypatch, command, target) -> None:
 @pytest.mark.parametrize("argv", [["version"], ["--version"]])
 def test_version(capsys, argv) -> None:
     assert cli.main(argv) == 0
-    assert capsys.readouterr().out.strip() == "modbus-bridge 0.0.1"
+    assert capsys.readouterr().out.strip() == f"modbus-bridge {__version__}"
 
 
 def test_help_and_unknown(capsys) -> None:
