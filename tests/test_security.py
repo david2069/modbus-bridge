@@ -12,6 +12,7 @@ from test_writes_q6a import make
 
 from modbus_bridge import mqtt, security, serve
 from modbus_bridge.api import create_app
+from modbus_bridge.control_log import ControlLog
 from modbus_bridge.mqtt_broker import Broker
 from modbus_bridge.security import Security, SecurityError, is_trusted, resolve
 
@@ -124,8 +125,8 @@ def test_who_without_sign_in(tmp_path: Path) -> None:
     service, _, _, folder = make(tmp_path)
     client = app_with(service, Security(False, "default"))
     client.post("/api/v1/devices/unit1/command", json={"slug": "704.WMaxLimPct", "value": 70})
-    line = (folder / "control-unit1.jsonl").read_text()
-    assert '"who": "no sign-in (127.0.0.1)"' in line
+    [refused] = ControlLog(folder, "unit1").entries()  # writes are off by default
+    assert refused["who"] == "no sign-in (127.0.0.1)"
 
 
 # (6) the publisher sends no header without a token
