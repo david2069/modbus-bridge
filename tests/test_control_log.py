@@ -139,3 +139,70 @@ def test_entries_between_times(tmp_path: Path) -> None:
         log.add("t", action)
         now[0] += 10
     assert [e["action"] for e in log.entries(since=1_010, until=1_020)] == ["b", "c"]
+
+
+# Part B: the export (docs/test-plans/51b-control-log-export.md)
+
+
+def _two_writes(tmp_path: Path):
+    service, unit, client, folder = make(tmp_path, allow=True, scale=-1)
+    for value in (70, 60):
+        client.post(COMMAND, headers=AUTH, json={"slug": "704.WMaxLimPct", "value": value})
+    return client, folder
+
+
+EXPORT = "/api/v1/devices/unit1/control-log/export"
+
+
+def test_export_csv_has_register_values_and_reply(tmp_path: Path) -> None:
+    import csv
+    import io
+
+    client, _ = _two_writes(tmp_path)
+    answer = client.get(EXPORT, headers=AUTH)
+    assert answer.status_code == 200
+    assert answer.headers["content-type"].startswith("text/csv")
+    assert answer.headers["x-schema-version"] == "1"
+    assert "modbus_bridge_control_log_unit1.csv" in answer.headers["content-disposition"]
+    rows = list(csv.DictReader(io.StringIO(answer.text)))
+    assert [r["action"] for r in rows] == ["write", "result", "write", "result"]
+    assert (rows[0]["address"], rows[0]["values"], rows[1]["reply"]) == (str(LIMIT), "[700]", "ok")
+    assert rows[2]["asked"] == "60" and rows[3]["after"] == "60.0"
+    assert list(rows[0])[-1] == "other"
+
+
+def test_export_json_filters_and_limit(tmp_path: Path) -> None:
+    client, folder = _two_writes(tmp_path)
+    everything = client.get(EXPORT, headers=AUTH, params={"format": "json"}).json()
+    assert (everything["schema_version"], everything["device"], everything["count"]) == (
+        1, "unit1", 4)  # fmt: skip
+    newest = client.get(EXPORT, headers=AUTH, params={"format": "json", "limit": 2}).json()
+    assert [e["asked"] if "asked" in e else e["after"] for e in newest["entries"]] == [60, 60.0]
+    assert newest["filters"]["limit"] == 2
+    future = client.get(EXPORT, headers=AUTH, params={"format": "json", "since": 4e9}).json()
+    assert future["count"] == 0
+
+
+def test_export_masks_serials_and_addresses(tmp_path: Path) -> None:
+    entries = [{"time": "t", "who": "no sign-in (192.168.1.50)", "action": "failed",
+                "error": "Device SN-PLACEHOLDER refused", "reply": "ok"}]  # fmt: skip
+    known = {"SN-PLACEHOLDER": "<SERIAL>"}
+    text = control_log.export(entries, known, {}, "unit1", "0.0.1", "csv")
+    assert "192.168.1.50" not in text and "SN-PLACEHOLDER" not in text
+    assert "no sign-in (<IP>)" in text and "Device <SERIAL> refused" in text
+    data = json.loads(control_log.export(entries, known, {}, "unit1", "0.0.1", "json"))
+    assert data["entries"][0]["who"] == "no sign-in (<IP>)"
+
+
+def test_export_needs_a_token_and_a_settings_folder(tmp_path: Path) -> None:
+    _, _, client, _ = make(tmp_path, settings=False)
+    assert client.get(EXPORT).status_code == 401
+    answer = client.get(EXPORT, headers=AUTH)
+    assert answer.status_code == 404 and "No control log" in answer.json()["detail"]
+
+
+def test_page_has_the_export_buttons(tmp_path: Path) -> None:
+    _, _, client, _ = make(tmp_path)
+    page = client.get("/ui").text
+    assert "control-log/export?format=${format}" in page
+    assert 'download("csv"), download("json")' in page

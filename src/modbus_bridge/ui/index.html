@@ -1356,6 +1356,18 @@ function filteredLines() {
     && (!q || e.message.toLowerCase().includes(q))).reverse();
 }
 
+/** Logs → Writes: the control log as a file (#51), as FranklinWH Modbus Bridge's /modbus-writes. */
+async function exportControlLog(format) {
+  try {
+    const res = await fetch(`${API}/devices/${encodeURIComponent(selected)}/control-log/export?format=${format}`,
+                            { headers: auth(), cache: "no-store" });
+    if (!res.ok) throw new Error(`${res.status}`);
+    const a = el("a", { href: URL.createObjectURL(await res.blob()),
+                        download: `modbus_bridge_control_log_${selected}.${format}` });
+    document.body.append(a); a.click(); a.remove();
+  } catch (e) { fail("Control log export failed: " + e.message); }
+}
+
 async function exportLogs(format) {
   const params = new URLSearchParams({ format });
   for (const k of ["level", "source", "device", "search"]) if (logView[k]) params.set(k, logView[k]);
@@ -1470,7 +1482,11 @@ function renderWrites() {
   if (!controlLog.entries.length) return [el("p", { class: "small" }, "No writes recorded yet.")];
   const detail = (e) => Object.entries(e).filter(([k]) => !["time", "who", "action"].includes(k))
     .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("; ");
-  return [table(["Time", "Who", "Action", "Detail"], controlLog.entries.slice().reverse().map((e) => el("tr", null,
+  const download = (format) => { const b = el("button", { type: "button",
+    title: `The whole control log as ${format.toUpperCase()}: register, raw values and reply for each write. Serials and IP addresses are masked.` },
+    `Export ${format.toUpperCase()}`); b.addEventListener("click", () => exportControlLog(format)); return b; };
+  return [el("div", { class: "lfilter" }, download("csv"), download("json")),
+    table(["Time", "Who", "Action", "Detail"], controlLog.entries.slice().reverse().map((e) => el("tr", null,
     el("td", { class: "mono" }, e.time), el("td", null, e.who), el("td", null, e.action),
     el("td", { class: "small mono" }, detail(e)))))];
 }
