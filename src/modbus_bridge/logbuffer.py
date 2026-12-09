@@ -3,8 +3,8 @@
 Modelled on franklinwh-modbus-bridge 22a050b: ``main.py`` ``LogBufferHandler``
 (a ring of entries with time, level, logger name, message and gateway id),
 ``api/admin.py`` ``GET /logs`` and ``support/log_export.py`` (the export, with
-serials and IP addresses masked) (MIT). FranklinWH Modbus Bridge also keeps the lines in
-SQLite; this bridge has no store yet, so the lines are lost on a restart.
+serials and IP addresses masked) (MIT). With ``--settings``, the lines also go to the
+database (logstore.py, #56), as both siblings keep them, so they survive a restart.
 """
 
 from __future__ import annotations
@@ -15,9 +15,12 @@ import json
 import logging
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .mqtt_publisher import slug
+
+if TYPE_CHECKING:
+    from .logstore import LogStore
 
 #: Lines kept. FranklinWH Modbus Bridge keeps 500 in memory and the rest in its database; with no
 #: database here, the Logs tab's own limit (2000, logs_tab.js) is kept in memory.
@@ -38,6 +41,18 @@ class LogBuffer(logging.Handler):
         super().__init__()
         self.entries: collections.deque[dict[str, Any]] = collections.deque(maxlen=size)
         self.total = 0
+        self.store: LogStore | None = None
+
+    def attach(self, store: LogStore) -> None:
+        """Save lines to ``store`` from now on: the lines already here first, and show the
+        newest saved before them, so the tab keeps lines from before a restart."""
+        current = list(self.entries)
+        older = store.lines(self.entries.maxlen)  # read first: the writer may run at once
+        for entry in current:
+            store.put(entry)
+        self.entries.clear()
+        self.entries.extend([*older, *current])
+        self.store = store
 
     def emit(self, record: logging.LogRecord) -> None:
         # A secret goes to the console only, never to the Logs tab (MB #460).
@@ -50,20 +65,30 @@ class LogBuffer(logging.Handler):
             if record.exc_text:
                 message = f"{message}\n{record.exc_text}"
             found = _DEVICE_PREFIX.match(message)
-            self.entries.append({
+            entry = {
                 "ts": record.created,
                 "level": record.levelname,
                 "name": record.name,
                 "message": message,
                 "device": getattr(record, "device_id", "") or (found.group(1) if found else ""),
-            })  # fmt: skip
+            }
+            self.entries.append(entry)
             self.total += 1
+            if self.store is not None:
+                self.store.put(entry)
         except Exception:  # noqa: BLE001 - a log handler must never raise
             self.handleError(record)
 
     def lines(self, limit: int = SIZE) -> list[dict[str, Any]]:
         """Oldest first, as FranklinWH Modbus Bridge's ``GET /logs`` returns them."""
         return list(self.entries)[-limit:]
+
+    def saved(self) -> list[dict[str, Any]]:
+        """Every line kept: the database's with a store, else the memory ring's."""
+        if self.store is None:
+            return self.lines()
+        self.store.flush()
+        return self.store.lines()
 
 
 def install(level: int | str) -> LogBuffer:

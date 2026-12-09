@@ -6,6 +6,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+### Added
+
+- With `--settings`, the Logs tab's lines are also kept in `modbus-bridge.db`, the newest 50,000, as both sibling bridges keep theirs: they survive a restart, the tab shows the lines from before it, and **Export** covers them all. Without `--settings`, nothing changes (#56).
+
 ## [0.1.0] - 2026-12-10
 
 The first release.

@@ -385,7 +385,11 @@ def create_app(
 
         As FranklinWH Modbus Bridge's ``GET /api/logs``."""
         buffer = log_buffer()
-        return {"logs": buffer.lines(limit), "total": buffer.total, "kept": logbuffer.SIZE}
+        store = buffer.store
+        # #56: with --settings the lines are also in the database, up to its cap
+        saved = None if store is None else {"cap": store.cap, "error": store.error}
+        return {"logs": buffer.lines(limit), "total": buffer.total, "kept": logbuffer.SIZE,
+                "saved": saved}  # fmt: skip
 
     @app.get(f"{PREFIX}/logs/export", dependencies=auth)
     async def logs_export(
@@ -395,9 +399,11 @@ def create_app(
         device: str | None = None,
         search: str | None = None,
     ) -> Response:
-        """The Logs tab's filter as a file; serials and IP addresses masked (log_export.py)."""
+        """The Logs tab's filter as a file, over every line kept (the database's with
+        ``--settings``, #56); serials and IP addresses masked (log_export.py)."""
         filters = {"level": level, "source": source, "device": device, "search": search}
-        lines = logbuffer.select(log_buffer().lines(), **filters)
+        saved = await asyncio.to_thread(log_buffer().saved)  # waits for the writer
+        lines = logbuffer.select(saved, **filters)
         known = known_identifiers()
         body = logbuffer.export(lines, known, filters, __version__, format)
         name = f"modbus_bridge_log.{'json' if format == 'json' else 'txt'}"
