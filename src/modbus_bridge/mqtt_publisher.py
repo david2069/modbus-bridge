@@ -297,13 +297,74 @@ class DiscoveryPublisher:
         _, config_topic, state_topic, available_topic = self._topics(key)
         return [Message(config_topic, ""), Message(state_topic, ""), Message(available_topic, "")]
 
+    # Last Command and Last Command Result (#51 part C), as franklinwh-direct-connect-bridge
+    # c6ca447 publish/entities.py: one retained JSON topic behind two sensors. They have no
+    # availability, as the bridge's own device (bridge_device.py): a record of the last
+    # command stays readable while the device is down.
+    COMMAND_ENTITIES = (
+        ("last_command", "Last Command", "command", "mdi:console-line",
+         "{{ {'time': value_json.time, 'source': value_json.source} | tojson }}"),
+        ("last_command_result", "Last Command Result", "message", "mdi:clipboard-check-outline",
+         "{{ {'result': value_json.result, 'detail': value_json.detail,"
+         " 'time': value_json.result_time} | tojson }}"),
+    )  # fmt: skip
+
+    @property
+    def command_topic(self) -> str:
+        return f"{self.base}/last_command"
+
+    def _command_config_topic(self, key: str) -> str:
+        return f"{DISCOVERY_PREFIX}/sensor/{self.prefix}_{self.device_id}_{key}/config"
+
+    def command_configs(self) -> list[Message]:
+        """The two sensors' discovery configs."""
+        messages = []
+        for key, name, value_key, icon, attributes in self.COMMAND_ENTITIES:
+            payload = {
+                "unique_id": f"{self.prefix}_{self.device_id}_{key}",
+                "name": name,
+                "state_topic": self.command_topic,
+                "value_template": f"{{{{ value_json.{value_key} }}}}",
+                "json_attributes_topic": self.command_topic,
+                "json_attributes_template": attributes,
+                "icon": icon,
+                "device": self.device,
+                "origin": ORIGIN,
+            }
+            messages.append(Message(self._command_config_topic(key), json.dumps(payload)))
+        return messages
+
+    def command_state(self, payload: Mapping[str, Any]) -> list[Message]:
+        """The Last Command payload, retained."""
+        return [Message(self.command_topic, json.dumps(dict(payload), ensure_ascii=False))]
+
+    def command_entities(self, payload: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+        """The web page's Home Assistant view rows for the two sensors."""
+        rows = []
+        for message in self.command_configs():
+            config = json.loads(message.payload)
+            key = config["unique_id"].removeprefix(f"{self.prefix}_{self.device_id}_")
+            value_key = next(e[2] for e in self.COMMAND_ENTITIES if e[0] == key)
+            rows.append({
+                "key": key, "name": config["name"], "unique_id": config["unique_id"],
+                "component": "sensor", "config_topic": message.topic,
+                "state_topic": config["state_topic"], "available_topic": None,
+                "device_class": None, "state_class": None, "unit": None, "precision": None,
+                "options": None, "category": None, "enabled_by_default": True,
+                "state": None if payload is None else payload.get(value_key),
+            })  # fmt: skip
+        return rows
+
     @property
     def config_filter(self) -> str:
         """The topic filter that matches every sensor config, ours and others'."""
         return f"{DISCOVERY_PREFIX}/sensor/+/config"
 
     def stale(
-        self, retained: Mapping[str, str], points: Mapping[str, Mapping[str, Any]]
+        self,
+        retained: Mapping[str, str],
+        points: Mapping[str, Mapping[str, Any]],
+        commands: bool = False,
     ) -> list[tuple[str, list[Message]]]:
         """Removals for retained configs of this device that ``points`` no longer has.
 
@@ -312,6 +373,8 @@ class DiscoveryPublisher:
         availability topics are cleared too; the device-wide one never is.
         """
         current = {self._topics(key)[1] for key in points}
+        if commands:  # Last Command's two configs are kept while it has a control log
+            current |= {m.topic for m in self.command_configs()}
         found = []
         for topic, payload in sorted(retained.items()):
             if topic in current:

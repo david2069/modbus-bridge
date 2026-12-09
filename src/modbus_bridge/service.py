@@ -18,6 +18,7 @@ from typing import Any
 from modbus_connection import ModbusError, ModbusUnit
 from modbus_connection.model.sunspec import SunSpecError
 
+from . import commands
 from .implemented import ImplementedPoints, discover_implemented
 from .mqtt_publisher import enabled_by_default
 from .pics import PicsProfile, apply_pics, pics_details, pics_status
@@ -43,6 +44,17 @@ class DeviceChanged:
     other firmware or options: its new identity, as in the API's device answer."""
 
     identity: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CommandChanged:
+    """Sent to subscribers when the device's Last Command changes (#51 part C)."""
+
+    payload: dict[str, Any]
+
+
+#: What a subscriber's queue carries; ``None`` ends the stream.
+Event = Update | DeviceChanged | CommandChanged
 
 
 def identity_json(identity: DeviceIdentity) -> dict[str, Any]:
@@ -234,7 +246,9 @@ class DeviceService:
         self.device: SunSpecDevice | None = None
         self.poller: Poller | None = None
         self.sequence = 0
-        self._subscribers: set[asyncio.Queue[Update | DeviceChanged | None]] = set()
+        self._subscribers: set[asyncio.Queue[Event | None]] = set()
+        self._last_command: dict[str, Any] | None = None
+        self._command_seeded = False
         self._task: asyncio.Task[None] | None = None
         self._recheck = False
         """Set when the link may have been rebuilt: check the device before the next poll."""
@@ -764,14 +778,16 @@ class DeviceService:
         Every write and refusal is logged; a write that cannot be logged is not made."""
         access = self.write_access
         logged = False
+        self.last_command()  # seeded from the log before this command adds rows to it
 
         reply: dict[str, Any] = {}
 
         def log(action: str, **fields: Any) -> None:
             nonlocal logged
             assert access.log is not None
-            access.log.add(who, action, source="api", slug=slug, **fields)
+            entry = access.log.add(who, action, source="api", slug=slug, **fields)
             logged = True
+            self._note_command(entry)
 
         try:
             if access.log is None:
@@ -870,6 +886,31 @@ class DeviceService:
             "since": pause.get("since"),
             "devices": [peer.device_id for peer in self.peers],
         }
+
+    @property
+    def commands(self) -> bool:
+        """Whether this device has a control log, so Last Command can be shown."""
+        return self.write_access.log is not None
+
+    def last_command(self) -> dict[str, Any] | None:
+        """Home Assistant's Last Command payload; at first use, from the control log, so
+        a restart shows the last command again (Direct Connect's ``seed``)."""
+        log = self.write_access.log
+        if not self._command_seeded and log is not None:
+            self._command_seeded = True
+            try:
+                self._last_command = commands.last_command(log.entries(limit=200))
+            except OSError as err:
+                _LOGGER.warning("Last Command of %s not read from %s: %s",
+                                self.device_id, log.path, err)  # fmt: skip
+        return None if self._last_command is None else dict(self._last_command)
+
+    def _note_command(self, entry: Mapping[str, Any]) -> None:
+        before = self.last_command()
+        after = commands.fold(before, entry)
+        if after is not None and after != before:
+            self._last_command = after
+            self._send(CommandChanged(dict(after)))
 
     def _client_log(self) -> tuple[Any, Any]:
         access = self.write_access
@@ -1018,8 +1059,8 @@ class DeviceService:
             except Exception:
                 _LOGGER.exception("Poll of %s failed unexpectedly", self.device_id)
 
-    def subscribe(self) -> asyncio.Queue[Update | DeviceChanged | None]:
-        queue: asyncio.Queue[Update | DeviceChanged | None] = asyncio.Queue(QUEUE_SIZE)
+    def subscribe(self) -> asyncio.Queue[Event | None]:
+        queue: asyncio.Queue[Event | None] = asyncio.Queue(QUEUE_SIZE)
         self._subscribers.add(queue)
         return queue
 
@@ -1031,7 +1072,7 @@ class DeviceService:
     ) -> None:
         self._send((sequence, list(changes), list(removed)))
 
-    def _send(self, item: Update | DeviceChanged) -> None:
+    def _send(self, item: Event) -> None:
         for queue in list(self._subscribers):
             try:
                 queue.put_nowait(item)
