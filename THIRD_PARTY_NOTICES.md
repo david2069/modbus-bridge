@@ -48,7 +48,7 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/ui/index.html`. The dashboard's layout, card names, row names, colours and state words (Generating, Discharging, Importing…) are followed; the markup and code are written anew, without Alpine or Tailwind. The grid power is SunSpec 701.W, as in franklinwh-modbus `src/franklinwh_modbus/controller.py` (commit `20f117eae1bb088796087e7027cdab6e022a8bc7`).
 
-  The bridge's own Home Assistant device (`src/modbus_bridge/bridge_device.py`: "Bridge heartbeat" and "Bridge problem", their topics, classes and the problem's JSON shape) follows `src/franklinwh_bridge/publish/bridge_device.py` at commit `22a050b`; written anew.
+  The bridge's own Home Assistant device (`src/modbus_bridge/bridge_device.py`: "Bridge heartbeat" and "Bridge problem", their names, topics and classes; not the problem's JSON shape, see #45) follows `src/franklinwh_bridge/publish/bridge_device.py` at commit `22a050b`; written anew.
 
   The Power History card (Live) follows `templates/tabs/dashboard.html:1091-1260`, `static/js/dashboard_tab.js` (the live buffer of 180 samples, the line colours, the operating-mode shading and grid-mode lines, the CSV and JSON export) and `static/js/app.js:113-149` (the mode colours), at commit `22a050b`; written anew without Alpine.
 
@@ -61,7 +61,7 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 ## 8. franklinwh-direct-connect-bridge (Home Assistant display precision)
 
 - Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
-- Path: `src/franklinwh_direct_connect_bridge/publish/entities.py` (`suggested_display_precision` by unit, after its issue #114)
+- Path: `src/franklinwh_direct_connect_bridge/publish/entities.py` (`display_precision`, after its issue #114)
 - Commit: `69cc898c93b8f46c8414fe94efa1a731dd469ecd`
 - Licence: MIT. Copyright (c) 2026 david2069.
-- Where it is used here: `HA_PRECISION` in `src/modbus_bridge/mqtt_publisher.py`; the table of decimals per unit, written anew.
+- Where it is used here: `HA_PRECISION` in `src/modbus_bridge/mqtt_publisher.py`: the idea and Direct Connect's decimals for SoC, °C, V, W, ms, kWh and Hz, extended here to more units and to every %; written anew.

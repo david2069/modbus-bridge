@@ -196,7 +196,7 @@ Each device needs an `id` (letters, digits, `_` and `-`) and a `host`; `port` is
 
 ## Security
 
-As in the Direct Connect bridge, a **Security** switch decides whether the API and the web page ask for a sign-in. Here it is off by default, because the bridge is for testing (owner, 2026-12-05); Direct Connect's is on by default.
+A **Security** switch, named after the Direct Connect bridge's, decides whether the API and the web page ask for a sign-in. Here it is off by default, because the bridge is for testing (owner, 2026-12-05). It is simpler than Direct Connect's: "on" means one API token, not accounts; Direct Connect's is on for a new install and off for an upgraded one.
 
 | | Security off (default) | Security on |
 |---|---|---|

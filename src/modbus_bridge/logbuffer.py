@@ -79,8 +79,10 @@ def install(level: int | str) -> LogBuffer:
 
 
 def mask(text: str, known: Mapping[str, str]) -> str:
-    """Known serials and hosts first, in any case, then any IPv4 address except loopback
-    (log_export.py). Masking too much is safe; too little leaks (#16)."""
+    """Known serials and hosts first, in any case, then any IPv4 address except loopback.
+
+    A subset of FranklinWH Modbus Bridge's ``support/log_export.py``, which also masks
+    unknown serials, IPv6 and host names. Masking too much is safe; too little leaks (#16)."""
     for value in sorted(known, key=len, reverse=True):
         text = re.sub(re.escape(value), known[value], text, flags=re.IGNORECASE)
     return _IPV4.sub(lambda m: m.group(0) if m.group(0).startswith("127.") else IP, text)

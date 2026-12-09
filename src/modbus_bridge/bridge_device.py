@@ -1,7 +1,9 @@
 """The bridge's own Home Assistant device: "Bridge problem" and "Bridge heartbeat".
 
 Modelled on franklinwh-modbus-bridge 22a050b ``publish/bridge_device.py`` (its #324;
-shapes agreed with franklinwh-direct-connect-bridge, its #286) (MIT):
+shapes agreed with franklinwh-direct-connect-bridge, its #286) (MIT). The sensor names,
+classes and state topics match; the problem payload, object ids and device identifier
+differ from that shape (#45):
 
 - **Bridge heartbeat:** sensor, device_class timestamp, diagnostic. Retained ISO 8601
   UTC time at ``<prefix>/bridge/heartbeat``, sent every minute, but only after the

@@ -6,7 +6,8 @@ Usage:
     modbus-bridge version      the installed version
 
 ``modbus-bridge <command> --help`` lists each command's options. The commands
-are named after the sibling FranklinWH bridges' (``run``, ``version``).
+are named after the sibling FranklinWH bridges': ``run`` as both, ``version`` as
+FranklinWH Modbus Bridge's.
 """
 
 from __future__ import annotations

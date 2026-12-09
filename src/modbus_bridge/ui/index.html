@@ -1326,7 +1326,8 @@ function renderAudit() {
 const LOG_SECTIONS = [["app", "App log"], ["modbus", "Modbus"], ["integrations", "Integrations"],
                       ["writes", "Writes"], ["audit", "Audit"]];
 const LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"];
-/* The loggers each sub-tab shows; the App log shows them all, as FranklinWH Modbus Bridge's. */
+/* The loggers each sub-tab shows. The App log shows them all, as FranklinWH Modbus Bridge's;
+   the Modbus and Integrations sub-tabs are this bridge's own. */
 const LOG_SOURCES = {
   modbus: /^(tmodbus|pymodbus|modbus_connection)(\.|$)|^modbus_bridge\.(poller|poll|service|sunspec|implemented|raw|probe|pics|writes)$/,
   integrations: /^(aiomqtt|httpx|uvicorn)(\.|$)|^modbus_bridge\.(mqtt|mqtt_publisher|mqtt_broker)$/,
@@ -1474,7 +1475,7 @@ function renderWrites() {
     el("td", { class: "small mono" }, detail(e)))))];
 }
 
-/* Home Assistant (FranklinWH Modbus Bridge's HA Entities page, static/js/ha_entities_tab.js): every
+/* Home Assistant (inspired by FranklinWH Modbus Bridge's HA Entities page; the table is our own): every
    entity this bridge sends HA for the device, built by the publisher's own code. */
 let haData = null, haEl = null;
 const haView = { q: "", show: "all", topics: false };

@@ -27,7 +27,7 @@ Queue step Q3 (design.md, "Queue Q1–Q6"): one image and a compose example, so 
 
 | | Direct Connect | Modbus Bridge | modbus-bridge (Q3) |
 |---|---|---|---|
-| Base image | HA base image (`BUILD_FROM`) | `python:3.12-slim` | `python:3.12-slim`, as Modbus Bridge |
+| Base image | `python:3.12-slim` by default; the HA base image through `BUILD_FROM` for the add-on (corrected 2026-12-09) | `python:3.12-slim` | `python:3.12-slim`, as Modbus Bridge |
 | User | root | root | `bridge`, uid 10001: it needs no root, and a smaller risk if the API is ever broken into |
 | Data | `./data:/data` | `/data` volume | `./data/bridge:/data` |
 | Health check | `/api/live` every 30 s | `/api/status` every 30 s | `/api/v1/health` every 30 s, no device I/O |

@@ -29,7 +29,7 @@ The owner said yes to these fixes, and to the summary log as the default (owner,
    - Troubleshooting shows the new "could not connect" text.
 
 **Baseline (user-visible only):**
-- Modbus Bridge's `INSTALL.md` has a "Pre-flight Checklist" (Before You Start); it serves its UI at the bare address.
+- Modbus Bridge's `README.md` (not its INSTALL.md; corrected 2026-12-09) has a "Pre-flight Checklist" (Before You Start); it serves its UI at the bare address.
 - Direct Connect also serves its UI at the bare address, and lists prerequisites as a short list.
 - Neither lists every quirk at start.
 
