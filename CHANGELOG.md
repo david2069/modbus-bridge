@@ -6,6 +6,10 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/v1/health` also returns the bridge's `version`, as both sibling bridges' health checks do. Every pull request now installs the bridge by each route in INSTALL.md (Docker Compose, Docker, pip; with and without a broker) against the FranklinWH gateway emulator and checks that it starts, polls and publishes to MQTT (#48).
+
 ### Changed
 
 - The project's name is now **Modbus Connection Bridge** (Modbus ConBridge, MBCB), so it is not confused with FranklinWH Modbus Bridge. The web page title, the docs site and Home Assistant show the new name: the bridge's own HA device is now "Modbus Connection Bridge" (it was "modbus-bridge"). Existing entity ids and history are kept; on a new install the bridge device's two entities get ids from the new name (`sensor.modbus_connection_bridge_bridge_heartbeat`). The repository, the `modbus-bridge` command, Docker names, the MQTT topic prefix and file formats are unchanged.

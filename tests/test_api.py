@@ -54,6 +54,13 @@ def test_token_required_except_health(client: TestClient) -> None:
     assert client.get("/api/v1/devices", headers=AUTH).status_code == 200
 
 
+def test_health_reports_the_version(client: TestClient) -> None:
+    # #48: the install smoke test checks the version under test, as the siblings' do.
+    from modbus_bridge import __version__
+
+    assert client.get("/api/v1/health").json() == {"status": "ok", "version": __version__}
+
+
 def test_app_refuses_to_start_without_token(service: DeviceService) -> None:
     with pytest.raises(ValueError):
         create_app({"unit1": service}, [])
