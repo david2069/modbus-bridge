@@ -289,7 +289,7 @@ Read the [CHANGELOG](CHANGELOG.md) for the release first. Replace `v0.1.0` below
 | Web page | `http://127.0.0.1:8080/` or `/ui` (`--listen-host`, `--listen-port`) |
 | REST API | `/api/v1/…`; the full list at `/docs` while the bridge runs ([The API](docs/guide/api.md)) |
 | API token | Only with Security on: the file given with `--token-file`; `data/bridge/token` in Docker Compose |
-| Settings and control log | The folder given with `--settings`: `settings.json`, `modbus-bridge.db` (the control log) and `mqtt-client-id` (the bridge device's MQTT client id). A `control-<id>.jsonl` from an older version is kept but no longer written |
+| Settings and control log | The folder given with `--settings`: `settings.json`, `modbus-bridge.db` (the control log and the Logs tab's lines) and `mqtt-client-id` (the bridge device's MQTT client id). A `control-<id>.jsonl` from an older version is kept but no longer written |
 | Your own quirks | The folder given with `--user-quirks` |
 | Shipped quirk sets and PICS profiles | In the package: `$PKG/quirk_sets` and `$PKG/pics_profiles` ([route 2](#2-python)); `/app/quirk_sets` and `/app/pics_profiles` in Docker |
 | Logs | The terminal the bridge runs in; `docker compose logs modbus-bridge` in Docker Compose. More detail with `--log-level debug`. |

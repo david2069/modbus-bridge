@@ -43,6 +43,7 @@ from modbus_connection.tmodbus import ModbusConnection
 from . import logbuffer, mqtt
 from .api import create_app
 from .devices import DevicesError, from_args
+from .logstore import LogStore
 from .mqtt_broker import Broker, BrokerError, resolve
 from .mqtt_publisher import DISCOVERY_PREFIX
 from .pics import PicsProfile
@@ -396,6 +397,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
         app.state.log_buffer = log_buffer
+        if args.settings is not None:  # #56: the lines also go to the database
+            log_buffer.attach(LogStore(args.settings))
         app.state.mqtt = (
             {"enabled": True, "broker": broker.describe(), "prefix": args.mqtt_prefix,
              "discovery_prefix": DISCOVERY_PREFIX}
@@ -418,7 +421,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         log_level="debug" if debug else "warning", access_log=debug,
     )  # fmt: skip
     server = BridgeServer(config, work)
-    server.run()  # a failed start-up exits with code 3 (uvicorn)
+    try:
+        server.run()  # a failed start-up exits with code 3 (uvicorn)
+    finally:
+        if log_buffer.store is not None:  # write the last lines, the stop included
+            log_buffer.store.close()
     return 1 if server.failure is not None else 0
 
 

@@ -28,13 +28,13 @@ The **Quirks** tab has a list of kinds on the left, each with its count: quirk s
 
 The **Logs** tab is built on FranklinWH Modbus Bridge's App log (level chips, filters, Auto, export, paging), with five sub-tabs; Modbus, Integrations and Audit are this bridge's own:
 
-1. **App log:** every line the bridge has logged since it started (the latest 2000), newest first. The level chips show counts and filter by level; search, level and source narrow it further. **Auto** fetches new lines at each refresh. **Export text** and **Export JSON** save the lines the filter shows, with serials and IP addresses masked, ready to attach to an issue.
+1. **App log:** every line the bridge has logged, newest first; the latest 2,000 are shown. The level chips show counts and filter by level; search, level and source narrow it further. **Auto** fetches new lines at each refresh. **Export text** and **Export JSON** save the lines the filter shows, with serials and IP addresses masked, ready to attach to an issue.
 2. **Modbus:** the same, only the Modbus lines (polling, discovery, the Modbus library).
 3. **Integrations:** the same, only the MQTT lines.
 4. **Writes:** every write, refusal and change of "Allow writes" (the control log; needs `--settings`).
 5. **Audit:** changes to your own quirks.
 
-A restart clears the App log, Modbus and Integrations lines: they are not stored on disk yet.
+With `--settings`, the App log, Modbus and Integrations lines are also kept in `modbus-bridge.db` in the settings folder, the newest 50,000, as both sibling bridges keep theirs in SQLite: they survive a restart, the tab shows the lines from before it, and **Export** covers them all. Without `--settings`, a restart clears them.
 
 The **Settings** tab has an **MQTT** section. Without `--mqtt` it says MQTT is off and how to turn it on. With it, it shows the broker (never the password), the topic and discovery prefixes, and for each device whether it is connected, since when, the messages sent, the last publish, reconnects and the last error. The settings are changed with the `--mqtt` options for now.
 
