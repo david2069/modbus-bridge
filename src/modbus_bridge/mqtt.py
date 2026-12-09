@@ -33,6 +33,7 @@ import contextlib
 import contextvars
 import json
 import logging
+import secrets
 import signal
 import sys
 import time
@@ -397,6 +398,34 @@ async def run(
                 await asyncio.sleep(RETRY_SECONDS)
 
 
+CLIENT_ID_FILE = "mqtt-client-id"
+
+
+def bridge_client_id(prefix: str, folder: Path | None) -> str:
+    """The bridge device's MQTT client id, unique to this install (#17).
+
+    A broker keeps one connection per client id, so ``{prefix}_bridge`` on every install
+    made two bridges on one broker knock each other off. As FranklinWH Modbus Bridge
+    ``publish/namespace.py`` ``ensure_client_id`` (#118): a random suffix, saved once
+    (here in the settings folder, ``mqtt-client-id``); an id someone put there is kept.
+    Without a settings folder a new one is chosen at each start.
+    """
+    path = None if folder is None else folder / CLIENT_ID_FILE
+    if path is not None and path.exists():
+        saved = path.read_text().strip()
+        if saved:
+            return saved
+    new = f"{prefix}_bridge_{secrets.token_hex(4)}"
+    if path is not None:
+        folder.mkdir(parents=True, exist_ok=True)  # type: ignore[union-attr]
+        path.write_text(new + "\n")
+        _LOGGER.info("MQTT client id of the bridge device set to %s, saved in %s", new, path)
+    else:
+        _LOGGER.info("MQTT client id of the bridge device: %s (new at each start without "
+                     "--settings)", new)  # fmt: skip
+    return new
+
+
 async def run_bridge_device(
     args: argparse.Namespace,
     connect: Callable[..., Any] = aiomqtt.Client,
@@ -409,15 +438,14 @@ async def run_bridge_device(
     The heartbeat is sent only after the API answers, so a hung bridge shows an old time.
     """
     broker = await resolve(args) if broker is None else broker
+    identifier = getattr(args, "bridge_client_id", None) or bridge_client_id(args.prefix, None)
     headers = {}
     if args.token_file is not None:
         headers["Authorization"] = f"Bearer {read_token(args.token_file)}"
     async with httpx.AsyncClient(headers=headers, timeout=10.0, transport=transport) as http:
         while True:
             try:
-                async with connect(
-                    **broker.connect_kwargs(), identifier=f"{args.prefix}_bridge"
-                ) as client:
+                async with connect(**broker.connect_kwargs(), identifier=identifier) as client:
                     configs = bridge_device.discovery(args.prefix)
                     await _publish(client, configs)
                     await client.subscribe(HA_STATUS_TOPIC, qos=1)

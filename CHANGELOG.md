@@ -12,6 +12,7 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 
 ### Fixed
 
+- Two bridges on one MQTT broker knocked each other off in a loop, because the bridge's own Home Assistant device connected as `modbus_bridge_bridge` on every install. It now connects with an id unique to the install (`<prefix>_bridge_` and 8 random characters), kept in the `--settings` folder as `mqtt-client-id`, as FranklinWH Modbus Bridge does (its #118). Topics and entity ids are unchanged (#17).
 - The bridge's Home Assistant heartbeat stopped for good, while the bridge kept running, after one API answer that was not the device list (for example a proxy's HTML error page). Such an answer now skips that heartbeat with a warning, and heartbeats resume on the next good answer (#18).
 - **Logs → Export** could leave a device's serial readable: in lower case, as it appears in MQTT topics and unique ids, and the serial of another device that answered at a device's address. These are now masked too, ignoring case (#16).
 - After a reconnect that found a changed model chain, one failed read could leave the bridge reading the old chain until restart. Nothing is changed now until the new chain is read; until then the points are unavailable and the check is tried again (#14).
