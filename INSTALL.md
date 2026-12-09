@@ -248,7 +248,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
   ```
 
   `--force-reinstall` is needed because `main` keeps the version number 0.0.1. Then start the bridge again.
-- **What is kept:** the token file (if you made one), the settings folder (`--settings`, with the "Allow writes" switches, pauses and control logs) and the user-quirks folder (`--user-quirks`). They are plain files outside the package; nothing has to be migrated.
+- **What is kept:** the token file (if you made one), the settings folder (`--settings`, with the "Allow writes" switches, pauses and control logs) and the user-quirks folder (`--user-quirks`). They are outside the package. The control log moved from `control-<id>.jsonl` files into `modbus-bridge.db` in the same folder: the bridge copies the old files in by itself and leaves them as they are.
 
 ## Uninstalling
 
@@ -284,7 +284,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 | Web page | `http://127.0.0.1:8080/` or `/ui` (`--listen-host`, `--listen-port`) |
 | REST API | `/api/v1/…`; the full list at `/docs` while the bridge runs ([The API](docs/guide/api.md)) |
 | API token | Only with Security on: the file given with `--token-file`; `data/bridge/token` in Docker Compose |
-| Settings and control logs | The folder given with `--settings`: `settings.json`, `control-<id>.jsonl` and `mqtt-client-id` (the bridge device's MQTT client id) |
+| Settings and control log | The folder given with `--settings`: `settings.json`, `modbus-bridge.db` (the control log) and `mqtt-client-id` (the bridge device's MQTT client id). A `control-<id>.jsonl` from an older version is kept but no longer written |
 | Your own quirks | The folder given with `--user-quirks` |
 | Shipped quirk sets and PICS profiles | In the package: `$PKG/quirk_sets` and `$PKG/pics_profiles` ([route 2](#2-python)); `/app/quirk_sets` and `/app/pics_profiles` in Docker |
 | Logs | The terminal the bridge runs in; `docker compose logs modbus-bridge` in Docker Compose. More detail with `--log-level debug`. |

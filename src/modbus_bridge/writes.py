@@ -6,8 +6,9 @@ Three parts, kept apart from the poller:
   their range and source. Data, like the quirks;
 * the **settings store** (``--settings DIR``): the per-device "Allow writes"
   setting saved from the web page, which takes precedence over ``--allow-writes``;
-* the **control log** (``control-<id>.jsonl`` in the same folder): every write,
-  refusal and change of the setting. A write that cannot be logged is not made.
+* the **control log** (``control_log.py``, ``modbus-bridge.db`` in the same folder):
+  every write as sent and as answered, refusal and change of the setting. A write that
+  cannot be logged is not sent (#51).
 
 A value is checked, never changed (rule 8): nothing is clamped or rounded.
 """
@@ -30,6 +31,7 @@ from modbus_connection.decode import decode_int
 from modbus_connection.model.sunspec import SunSpecModel
 
 from . import sunspec_models
+from .control_log import ControlLog
 from .points import _field_name
 from .quirks import WriteQuirk
 
@@ -121,14 +123,6 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _append(path: Path, entry: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as file:
-        file.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        file.flush()
-        os.fsync(file.fileno())
-
-
 class SettingsStore:
     """``settings.json`` in the settings folder: per device, the saved "Allow writes"."""
 
@@ -191,24 +185,6 @@ class SettingsStore:
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         os.replace(temporary, self.path)
-
-
-class ControlLog:
-    """``control-<id>.jsonl``: one line per write, refusal or change of the setting."""
-
-    def __init__(self, folder: Path, device_id: str) -> None:
-        self.path = folder / f"control-{device_id}.jsonl"
-
-    def add(self, who: str, action: str, **fields: Any) -> dict[str, Any]:
-        """Add one line and wait until it is on disk. Raises ``OSError`` if it cannot."""
-        entry = {"time": _now(), "who": who, "action": action, **fields}
-        _append(self.path, entry)
-        return entry
-
-    def entries(self) -> list[dict[str, Any]]:
-        if not self.path.exists():
-            return []
-        return [json.loads(line) for line in self.path.read_text().splitlines() if line]
 
 
 @dataclass
@@ -324,6 +300,38 @@ def locate(chain: Sequence[SunSpecModel], key: str) -> tuple[SunSpecModel, dict[
     return matches[index], points[0]
 
 
+class _Sending:
+    """The unit, with each write request recorded just before it is sent (#51).
+
+    ``on_send(address, values)`` gets the PDU address and the raw register values the
+    request carries; if it raises, the request is not sent. Reads pass straight through."""
+
+    def __init__(self, unit: ModbusUnit, on_send: Callable[[int, list[int]], None]) -> None:
+        self._unit = unit
+        self._on_send = on_send
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._unit, name)
+
+    async def write_register(self, address: int, value: int) -> None:
+        self._on_send(address, [int(value)])
+        await self._unit.write_register(address, value)
+
+    async def write_registers(self, address: int, values: list[int]) -> None:
+        self._on_send(address, [int(v) for v in values])
+        await self._unit.write_registers(address, values)
+
+
+def reply_of(error: BaseException | None) -> dict[str, Any]:
+    """The device's answer to a write, for the control log: ``ok``, or the error and,
+    when the device sent a Modbus exception, its code."""
+    if error is None:
+        return {"reply": "ok"}
+    code = getattr(error, "exception_code", None)
+    reply = {"reply": f"{type(error).__name__}: {error}"}
+    return {**reply, "exception_code": int(code)} if code is not None else reply
+
+
 async def write_point(
     unit: ModbusUnit,
     chain: Sequence[SunSpecModel],
@@ -331,14 +339,15 @@ async def write_point(
     value: Any,
     *,
     dry: bool,
-    before_write: Callable[[Any, Any], None],
+    before_write: Callable[[Any, Any, int, list[int]], None],
     base_address: int = 0,
     write_quirk: WriteQuirk | None = None,
 ) -> dict[str, Any]:
     """Check ``value``, write it with modbus-connection's model write, and read it back.
 
-    The caller holds the poll lock. ``before_write(before, asked)`` is called just
-    before the write, to log it: if it raises, nothing is written. A write quirk
+    The caller holds the poll lock. ``before_write(before, asked, address, values)`` is
+    called as each request is sent, with its PDU address and raw values, to log it: if it
+    raises, that request is not sent (#51). A write quirk
     writes at another SunSpec base; the value is still read back where it is polled."""
     key = writable.key
     model, point = locate(chain, key)
@@ -348,11 +357,10 @@ async def write_point(
     if cls is None:
         raise WriteRefused(400, f"{key}: no SunSpec definition for model {model.model_id}")
     component = cls(unit, model)
-    writer = component
+    target = model
     if write_quirk is not None and write_quirk.base != base_address:
-        moved = replace(model, address=model.address - base_address + write_quirk.base)
-        await _check_base(unit, moved, write_quirk)
-        writer = cls(unit, moved)
+        target = replace(model, address=model.address - base_address + write_quirk.base)
+        await _check_base(unit, target, write_quirk)
     attrs = list(component.resolved_fields)
     field = _field_name(attrs, point["name"])
     resolved = component.resolved_fields[field]
@@ -377,7 +385,7 @@ async def write_point(
         detail = f"{key} would be written {asked} (now {before}); nothing was sent"
         return {"ok": True, "dry": True, "confirmed": False, "before": before, "after": before,
                 "detail": detail}  # fmt: skip
-    before_write(before, asked)
+    writer = cls(_Sending(unit, lambda a, v: before_write(before, asked, a, v)), target)
     try:
         await writer.write(field, to_write)
     except ModbusError as err:

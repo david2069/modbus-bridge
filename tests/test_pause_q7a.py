@@ -14,6 +14,7 @@ from test_writes_q6a import LIMIT, load, register
 
 from modbus_bridge import service as service_module
 from modbus_bridge.api import create_app
+from modbus_bridge.control_log import ControlLog
 from modbus_bridge.service import DeviceService, NotReadable
 from modbus_bridge.writes import load_write_set, resolve_access
 
@@ -72,8 +73,7 @@ def build(tmp_path: Path, ids=("unit1",), *, settings: bool = True, share: bool 
 
 
 def log(folder: Path, device_id: str = "unit1") -> list[dict]:
-    path = folder / f"control-{device_id}.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return ControlLog(folder, device_id).entries()
 
 
 def point(client: TestClient, device_id: str = "unit1") -> dict:

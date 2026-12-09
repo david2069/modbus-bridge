@@ -15,6 +15,7 @@ from test_cli_q2 import token_file
 
 from modbus_bridge import serve
 from modbus_bridge.api import create_app
+from modbus_bridge.control_log import ControlLog
 from modbus_bridge.quirks import QuirkSet
 from modbus_bridge.service import DeviceService
 from modbus_bridge.writes import (
@@ -81,8 +82,7 @@ def make(tmp_path: Path, *, allow: bool = False, settings: bool = True, scale: i
 
 
 def log_lines(folder: Path) -> list[dict]:
-    path = folder / "control-unit1.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    return ControlLog(folder, "unit1").entries()
 
 
 # (1) precedence and the start log
@@ -247,7 +247,7 @@ def test_modbus_error_gives_502(tmp_path: Path) -> None:
 
 def test_no_write_without_a_log(tmp_path: Path) -> None:
     _, unit, client, folder = make(tmp_path, allow=True)
-    (folder / "control-unit1.jsonl").mkdir(parents=True)  # cannot be appended to
+    (folder / "modbus-bridge.db").mkdir(parents=True)  # cannot be opened as a database
     answer = client.post(COMMAND, headers=AUTH, json={"slug": "704.WMaxLimPct", "value": 70})
     assert answer.status_code == 500 and "not written" in answer.json()["detail"]
     assert register(unit, LIMIT) == 50

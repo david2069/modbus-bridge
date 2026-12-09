@@ -29,7 +29,7 @@ from .raw import MAX_BLOCK, TABLES, read_raw
 from .sunspec import DeviceIdentity, SunSpecDevice, discover
 from .sunspec_models import definition
 from .user_quirks import KINDS, SOURCE, AuditLog, UserQuirks, UserQuirkStore, check_kind
-from .writes import Writable, WriteAccess, WriteFailed, WriteRefused, write_point
+from .writes import Writable, WriteAccess, WriteFailed, WriteRefused, reply_of, write_point
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -739,14 +739,16 @@ class DeviceService:
                 403, "the bridge was started without --settings DIR, so this cannot be changed"
             )
         try:
-            access.log.add(who, "allow_writes", before=access.allowed, after=value, reason=reason)
+            access.log.add(
+                who, "allow_writes", source="api", before=access.allowed, after=value, reason=reason
+            )
         except OSError as err:
             raise WriteRefused(500, f"not changed: control log {access.log.path}: {err}") from err
         try:
             saved = access.store.save_allow_writes(self.device_id, value, who, reason)
         except OSError as err:
             with contextlib.suppress(OSError):
-                access.log.add(who, "allow_writes not saved", error=str(err))
+                access.log.add(who, "allow_writes not saved", source="api", error=str(err))
             raise WriteRefused(500, f"not changed: {access.store.path}: {err}") from err
         state = "on" if value else "off"
         access.allowed = value
@@ -763,10 +765,12 @@ class DeviceService:
         access = self.write_access
         logged = False
 
+        reply: dict[str, Any] = {}
+
         def log(action: str, **fields: Any) -> None:
             nonlocal logged
             assert access.log is not None
-            access.log.add(who, action, slug=slug, **fields)
+            access.log.add(who, action, source="api", slug=slug, **fields)
             logged = True
 
         try:
@@ -792,9 +796,9 @@ class DeviceService:
                                "link was lost; try again after the next poll")  # fmt: skip
                     raise WriteRefused(503, message)
 
-                def before_write(before: Any, asked: Any) -> None:
+                def before_write(before: Any, asked: Any, address: int, values: list) -> None:
                     try:
-                        log("write", before=before, asked=asked)
+                        log("write", address=address, values=values, before=before, asked=asked)
                     except OSError as err:
                         assert access.log is not None
                         raise WriteRefused(500, f"not written: control log {access.log.path}: "
@@ -812,6 +816,7 @@ class DeviceService:
                         where = f" ({verb} at base {write_quirk.base}: {write_quirk.id})"
                         result["detail"] += where
                 except WriteFailed as err:
+                    reply = reply_of(err.error)
                     now = (
                         f"it now reads {err.after} (it was {err.before})"
                         if err.read_back
@@ -828,7 +833,7 @@ class DeviceService:
             if access.log is not None and not dry and err.status != 500:
                 try:
                     log("refused" if not logged else "failed", asked=value, status=err.status,
-                        error=str(err))  # fmt: skip
+                        error=str(err), **reply)  # fmt: skip
                 except OSError as log_err:
                     _LOGGER.error("Control log %s: %s", access.log.path, log_err)
             _LOGGER.warning("Write %s=%r for %s by %s not made: %s",
@@ -836,7 +841,7 @@ class DeviceService:
             raise
         if not dry:
             try:
-                log("result", before=result["before"], after=result["after"],
+                log("result", **reply_of(None), before=result["before"], after=result["after"],
                     confirmed=result["confirmed"], detail=result["detail"])  # fmt: skip
             except OSError as err:
                 assert access.log is not None
@@ -878,7 +883,7 @@ class DeviceService:
         """Log first: an action that cannot be logged is not taken."""
         _, log = self._client_log()
         try:
-            log.add(who, action, **fields)
+            log.add(who, action, source="api", **fields)
         except OSError as err:
             raise WriteRefused(500, f"not done: control log {log.path}: {err}") from err
 

@@ -8,9 +8,13 @@ This file starts on 2026-12-06. Nothing has been released yet (version 0.0.1, no
 
 ### Added
 
+- The control log now records, for each write, what was actually sent (the register address and the raw register values) and the device's reply (`ok`, or the error with its Modbus exception code), as FranklinWH Modbus Bridge's write audit does. Each row is saved before the request is sent; if it cannot be saved, nothing is sent. Rows are kept for 90 days, at most 200,000 (#51).
+
 - `GET /api/v1/health` also returns the bridge's `version`, as both sibling bridges' health checks do. Every pull request now installs the bridge by each route in INSTALL.md (Docker Compose, Docker, pip; with and without a broker) against the FranklinWH gateway emulator and checks that it starts, polls and publishes to MQTT (#48).
 
 ### Changed
+
+- The control log moved from `control-<id>.jsonl` to `modbus-bridge.db` (SQLite) in the `--settings` folder. Existing files are copied in once on first start and left as they are; Logs → Writes and `GET /api/v1/devices/<id>/control-log` show the same entries, with times to the millisecond (#51).
 
 - The project's name is now **Modbus Connection Bridge** (Modbus ConBridge, MBCB), so it is not confused with FranklinWH Modbus Bridge. The web page title, the docs site and Home Assistant show the new name: the bridge's own HA device is now "Modbus Connection Bridge" (it was "modbus-bridge"). Existing entity ids and history are kept; on a new install the bridge device's two entities get ids from the new name (`sensor.modbus_connection_bridge_bridge_heartbeat`). The repository, the `modbus-bridge` command, Docker names, the MQTT topic prefix and file formats are unchanged.
 
