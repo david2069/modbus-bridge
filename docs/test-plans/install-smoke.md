@@ -52,5 +52,5 @@ Run on 2026-12-09.
 | T3 | Pass, 4/4: health with version 0.0.1; the device polls (ready, 422 implemented points, no error); log captured; no ERROR or traceback. Emulator on 127.0.0.1:5502, bridge on 8090, both stopped afterwards. |
 | T4 | Pass: with the device port empty, "the device polls" fails with the connection error, exit 1. |
 | T5 | Not run: Docker on this Mac answered 500 to `docker info`, and there is no local broker. The Docker and MQTT routes are covered by T6 only. |
-| T6 | See the PR's checks. |
+| T6 | First run: docker-nomqtt and python-nomqtt passed; docker-mqtt and python-mqtt failed "the device's discovery configs are retained": 0 found, although 455 topics were retained. The checker matched topics on `--device-id` (`unit1`); the publisher keys them on the serial's slug (`mqtt_publisher.py` line 197). Fixed in the checker, with a test against the publisher's own `slug`; the fixed match finds 453 of that run's 455 topics (the other 2 are the bridge's own). Second run: see the PR's checks. |
 | T7 | Pass: 741 passed; ruff clean; 156 files formatted; `mkdocs build --strict` clean. |

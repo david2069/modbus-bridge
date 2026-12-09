@@ -35,19 +35,27 @@ def test_missing_bridge_configs() -> None:
     assert smoke.missing_bridge_configs([], HA) == both
 
 
-def test_device_configs_only_that_device() -> None:
+def test_device_configs_keyed_on_the_serial() -> None:
+    # The publisher keys topics on slug(serial), not on --device-id (mqtt_publisher.py);
+    # the first CI run (PR #50) found 0 when this matched on "unit1".
+    from modbus_bridge.mqtt_publisher import slug
+
+    serial = "SN-PLACEHOLDER-01"
+    assert smoke.slug(serial) == slug(serial) == "sn_placeholder_01"
+    assert smoke.slug("1234-AB") == slug("1234-AB") == "m1234_ab"
     topics = [
-        f"{HA}/sensor/modbus_bridge_unit1_m713_soc/config",
-        f"{HA}/sensor/modbus_bridge_unit1_m1_sn/config",
-        f"{HA}/sensor/modbus_bridge_unit10_m713_soc/config",
+        f"{HA}/sensor/modbus_bridge_sn_placeholder_01_m713_soc/config",
+        f"{HA}/sensor/modbus_bridge_sn_placeholder_01_label_battery_operating_mode/config",
+        f"{HA}/sensor/modbus_bridge_sn_placeholder_02_m713_soc/config",
         f"{HA}/sensor/modbus_bridge_bridge/heartbeat/config",
-        "modbus_bridge/unit1/state",
+        "modbus_bridge/sn_placeholder_01/state",
     ]
-    assert smoke.device_configs(topics, HA, "unit1") == [
-        f"{HA}/sensor/modbus_bridge_unit1_m1_sn/config",
-        f"{HA}/sensor/modbus_bridge_unit1_m713_soc/config",
+    assert smoke.device_configs(topics, HA, serial) == [
+        f"{HA}/sensor/modbus_bridge_sn_placeholder_01_label_battery_operating_mode/config",
+        f"{HA}/sensor/modbus_bridge_sn_placeholder_01_m713_soc/config",
     ]
-    assert smoke.device_configs(topics, HA, "unit2") == []
+    assert smoke.device_configs(topics, HA, "SN-OTHER") == []
+    assert smoke.device_configs(topics, HA, "") == []
 
 
 def test_device_polls() -> None:

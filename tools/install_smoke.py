@@ -70,9 +70,18 @@ def missing_bridge_configs(topics, prefix: str) -> list[str]:
     return [t for t in want if t not in set(topics)]
 
 
-def device_configs(topics, prefix: str, device_id: str) -> list[str]:
-    """Retained discovery config topics of the device ``device_id`` (mqtt_publisher.py)."""
-    start = f"{prefix}/sensor/{BRIDGE['topic_prefix']}_{device_id}_"
+def slug(text: str) -> str:
+    """As src/modbus_bridge/mqtt_publisher.py ``slug``, copied so this stays stdlib-only."""
+    out = re.sub(r"[^0-9a-z]+", "_", text.lower()).strip("_")
+    return f"m{out}" if out[:1].isdigit() else out
+
+
+def device_configs(topics, prefix: str, serial: str) -> list[str]:
+    """Retained discovery config topics of the device with ``serial``: the publisher keys
+    them on the serial's slug, not on ``--device-id`` (mqtt_publisher.py)."""
+    if not serial:
+        return []
+    start = f"{prefix}/sensor/{BRIDGE['topic_prefix']}_{slug(serial)}_"
     return sorted(t for t in topics if t.startswith(start) and t.endswith("/config"))
 
 
@@ -171,12 +180,12 @@ def main(argv=None) -> int:
         if a.mqtt:
             prefix = BRIDGE["discovery_prefix"]
             password = _first_line(a.mqtt_password_file)
-            device_id = (device or {}).get("id", "")
+            serial = ((device or {}).get("identity") or {}).get("serial", "")
             topics: list[str] = []
             while time.monotonic() < deadline:
                 topics = retained_topics(a.mqtt, prefix, a.mqtt_user, password)
                 if not missing_bridge_configs(topics, prefix) and (
-                    not polls or device_configs(topics, prefix, device_id)
+                    not polls or device_configs(topics, prefix, serial)
                 ):
                     break
             save("retained-topics", topics)
@@ -188,11 +197,11 @@ def main(argv=None) -> int:
                 if missing
                 else f"{len(BRIDGE['bridge_configs'])} of {len(topics)} retained topics",
             )
-            mine = device_configs(topics, prefix, device_id)
+            mine = device_configs(topics, prefix, serial)
             check(
                 "the device's discovery configs are retained on the broker",
                 bool(mine),
-                f"{len(mine)} retained for {device_id!r}",
+                f"{len(mine)} retained for the device's serial",
             )
 
     if a.log_cmd:
