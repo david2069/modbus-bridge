@@ -48,6 +48,7 @@ GUEST_PORT = 8180
 MANUFACTURER = "FranklinWH"  # what the emulator reports as its maker (SunSpec model 1)
 # No value until the first command is sent (commands.py, last_command): `unknown` is right
 # here (rule 8), so these two are not counted as missing.
+S6_START = "s6-rc: info: service s6rc-oneshot-runner: starting"
 NO_VALUE_YET = ("_last_command", "_last_command_result")
 
 
@@ -159,7 +160,10 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         smoke == 0
         or all(c["ok"] for c in checks if c["check"].startswith(("the bridge", "the device"))),
     )
-    status, health = install_smoke.http(BRIDGE, "/api/v1/health")
+    try:
+        _, health = install_smoke.http(BRIDGE, "/api/v1/health")
+    except OSError as e:  # the add-on is not running: judged below, from its log
+        health = f"{type(e).__name__}"
     save("health", health)
     if a.commit:
         notes.append(
@@ -321,16 +325,28 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     except urllib.error.HTTPError as e:
         raw = f"could not read the log: HTTP {e.code}"
     log = re.sub(r"\x1b\[[0-9;]*m", "", raw)
+    # The bridge's lines carry no time, so this run's lines are those after the container's
+    # last start (s6's first line), not the siblings' cut by time.
+    starts = [i for i, x in enumerate(log.splitlines()) if x.startswith(S6_START)]
+    log = "\n".join(log.splitlines()[starts[-1] if starts else 0 :]) + "\n"
     (run / "addon.log").write_text(log)
-    bad_lines = install_smoke.bad_log_lines(log)
+    # "Error: ..." is how `modbus-bridge run` stops at start (a bad option, no broker).
+    bad_lines = install_smoke.bad_log_lines(log) + [
+        x for x in log.splitlines() if x.startswith("Error:")
+    ]
     check(
         "no ERROR or Traceback in the add-on log",
         not bad_lines,
         f"{len(bad_lines)}: {bad_lines[0][:160]}" if bad_lines else "",
     )
-    broker = [x for x in log.splitlines() if "Supervisor" in x and "broker" in x.lower()]
-    notes.append("broker line in the log: " + (broker[0][:200] if broker else "none"))
-    notes.append(f"log read from the Supervisor, run started {run_start} (VM time)")
+    broker = [x for x in log.splitlines() if "MQTT broker:" in x]
+    check(
+        "the bridge took the broker from the Supervisor",
+        bool(broker) and broker[-1].endswith("from the Home Assistant Supervisor"),
+        broker[-1][broker[-1].find("MQTT broker:") :][:160] if broker else "no broker line",
+    )
+    notes.append(f"{len(starts)} container start(s) in the Supervisor's log; this run's is judged")
+    notes.append(f"run started {run_start} (VM time)")
     return finish(run, slug, version, info, checks, notes)
 
 

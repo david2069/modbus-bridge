@@ -71,15 +71,15 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                     else failed.append(f"[{n}] FAILED {r.url} {r.failure}")
                 ),
             )
-            pg.goto(url)
             try:
+                pg.goto(url)
                 pg.wait_for_function(
                     "document.querySelector('#panel') && document.querySelector('#panel')"
                     ".children.length > 0",
                     timeout=30000,
                 )
             except Exception as e:  # noqa: BLE001
-                check(f"{name}: the page draws", False, type(e).__name__)
+                check(f"{name}: the page draws", False, str(e).split("\n")[0][:160])
                 ctx.close()
                 continue
             time.sleep(3)  # a refresh or two
