@@ -19,4 +19,7 @@ RUN apk add --no-cache --virtual .build-deps git build-base linux-headers \
     && apk del .build-deps
 
 # /data/options.json → the bridge's environment variables, then `modbus-bridge run`.
-CMD ["python3", "-m", "modbus_bridge.addon"]
+# with-contenv: the base image's s6 init starts CMD with the environment reset, which drops
+# SUPERVISOR_TOKEN, so the bridge could not ask the Supervisor for the broker (#69). As
+# franklinwh-modbus-bridge's run.sh (`#!/usr/bin/with-contenv bashio`).
+CMD ["/usr/bin/with-contenv", "python3", "-m", "modbus_bridge.addon"]
