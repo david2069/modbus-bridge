@@ -59,7 +59,8 @@ def test_chart_library_is_served_by_the_bridge(client: TestClient) -> None:  # n
     assert "Chart.js v4.4.7" in res.text
     assert "Released under the MIT License" in res.text
     page = client.get("/ui").text
-    assert re.findall(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)""", page) == ["/ui/chart.js"]
+    # relative to <base href> (#60)
+    assert re.findall(r"""<script[^>]*\bsrc\s*=\s*["']([^"']+)""", page) == ["ui/chart.js"]
 
 
 def test_ac_power_card_reads_the_inverter_models(client: TestClient) -> None:  # noqa: F811

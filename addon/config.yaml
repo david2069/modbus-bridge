@@ -1,0 +1,55 @@
+# Home Assistant add-on manifest (#60), after franklinwh-modbus-bridge's addon/config.yaml.
+name: Modbus Connection Bridge
+# The release this add-on installs: addon/Dockerfile's BRIDGE_REF is "v" + this.
+version: "0.2.0"
+# DO NOT RENAME. The slug is the add-on's identity to the Supervisor: change it and Home
+# Assistant treats this as a different add-on and loses its configuration (owner's
+# choice, 2026-12-10).
+slug: modbus_bridge
+description: Modbus TCP devices (SunSpec and raw registers) in Home Assistant over MQTT
+url: https://github.com/david2069/modbus-bridge
+arch:
+  - aarch64
+  - amd64
+init: false
+
+# The web page through Home Assistant's sidebar; the Supervisor's proxy is on a trusted
+# network, so no sign-in is asked (Security off).
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:lan-connect
+panel_title: Modbus ConBridge
+# Off by default. Opened, anyone on a private network who reaches Home Assistant can use
+# the bridge without a sign-in (Security is off), writes included where allowed.
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: Web page and REST API (not needed for the sidebar panel)
+
+# Restart the add-on if the web app stops answering; no device I/O, so a device that is
+# down never restarts it.
+watchdog: "http://[HOST]:[PORT:8080]/api/v1/health"
+
+# The broker comes from the Supervisor (the Mosquitto broker add-on).
+hassio_api: true
+services:
+  - mqtt:want
+
+options:
+  device_host: ""
+  device_port: 502
+  unit: 1
+  interval: 5
+  mqtt: true
+  allow_writes: false
+  log_level: info
+
+schema:
+  device_host: str
+  device_port: port
+  unit: int(0,255)
+  pics: str?
+  interval: float
+  mqtt: bool
+  allow_writes: bool
+  log_level: list(debug|info|warning)
