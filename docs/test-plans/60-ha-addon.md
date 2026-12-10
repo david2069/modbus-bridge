@@ -49,4 +49,20 @@ The project `.venv`; temporary folders as `/data`. CI (GitHub Actions) for the i
 
 ## 5. Results
 
-Not run yet.
+Run on 2026-12-10. All passed.
+
+| # | Result |
+|---|---|
+| T1 | Pass. |
+| T2 | Pass; the shipped `SM-000028.json` exists at the resolved path. |
+| T3 | Pass: a missing file, broken JSON and a JSON list each stop with exit 2 and the file's name. |
+| T4 | Pass; the Supervisor's token is passed on (the broker lookup needs it). |
+| T5 | Pass; also five odd headers (`//evil.example`, a full URL, an attribute break, a relative path, blank) are ignored, leaving `<base href="/">`. |
+| T6 | Pass: no absolute `href`/`src` but the base; the script parses (QuickJS), a broken copy gives "SyntaxError: unexpected token in expression". |
+| T7 | Pass. Two older tests expected `/ui` and the absolute chart path; they now expect the relative ones. |
+| T8 | Pass; also every add-on option and fixed variable is an option `modbus-bridge run` reads. |
+| T9 | Pass. (a) Booleans as `True`/`False`: T1 and T4 fail. (b) No `<base>`: T5 fails. (c) A bare `pics` name not resolved: T2 fails. (d) Any header starting with `/` taken: two of T5's odd headers fail. |
+| T10 | Pass: 805 passed (two runs); ruff clean; 173 files formatted; `mkdocs build --strict` clean. PyYAML added to the dev extras for T8 (it came only with mkdocs). |
+| T11 | Pass: CI run 48450232803, job `addon-nomqtt`. Built on `ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.20`, the bridge installed with pip from GitHub at the PR's commit. `install_smoke.py`: health 200 with version 0.1.0; the device polls (ready, 422 implemented points, no error); no ERROR or traceback. The page under `X-Ingress-Path: /api/hassio_ingress/smoke` had `<base href="/api/hassio_ingress/smoke/">`; the log named the twelve variables; `modbus-bridge.db` was made in `/data`. The four existing jobs passed too. |
+
+Not checked: the page in a browser behind a proxy that strips the ingress prefix (only the `<base>` and the relative paths were checked), and everything in section 4.
