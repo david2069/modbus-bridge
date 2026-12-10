@@ -16,6 +16,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 - The web page's links and API calls are relative to the page, so it works under Home Assistant's ingress path; the bare address now redirects to `ui` instead of `/ui` (#60).
 
+### Fixed
+
+- The web page no longer logs a "404 /favicon.ico" error in the browser console on every load: it declares an (empty) icon of its own (#68).
+
 ## [0.1.0] - 2026-12-10
 
 The first release.
