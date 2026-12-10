@@ -6,6 +6,8 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-10
+
 ### Added
 
 - A **Home Assistant add-on**: add this repository in Home Assistant's Add-on Store and install **Modbus Connection Bridge**. Home Assistant builds it from the release tag; the broker comes from the Supervisor; the web page opens in the sidebar. See INSTALL.md, "3. Home Assistant add-on" (#60).
@@ -48,5 +50,6 @@ The first release.
 - Checking or saving a user reading no longer reads the device while its Modbus client is paused, refused or not yet checked after a lost link; it answers 503 with the reason, as the register reader does, and a paused link stays closed (#13).
 - A write that the device accepted but whose read-back then failed was reported as "nothing was written". It is now reported as written but not confirmed, with the read-back error, and the control log records the result (#12).
 
-[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/david2069/modbus-bridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/david2069/modbus-bridge/releases/tag/v0.1.0
