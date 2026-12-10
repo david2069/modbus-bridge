@@ -1,5 +1,13 @@
 # Modbus Connection Bridge
 
+[![version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdavid2069/modbus-bridge%2Fmain%2Fpyproject.toml&query=%24.project.version&label=version&color=blue)](https://github.com/david2069/modbus-bridge/blob/main/CHANGELOG.md)
+[![Install smoke](https://img.shields.io/github/actions/workflow/status/david2069/modbus-bridge/install-smoke.yml?branch=main&label=build)](https://github.com/david2069/modbus-bridge/actions/workflows/install-smoke.yml)
+[![Docs](https://img.shields.io/github/actions/workflow/status/david2069/modbus-bridge/docs.yml?branch=main&label=docs)](https://github.com/david2069/modbus-bridge/actions/workflows/docs.yml)
+
+[![Home Assistant add-on](https://img.shields.io/badge/Home%20Assistant-add--on-41BDF5?logo=homeassistant&logoColor=white)](https://github.com/david2069/modbus-bridge/blob/main/INSTALL.md#3-home-assistant-add-on)
+[![python](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)](https://github.com/david2069/modbus-bridge/blob/main/pyproject.toml)
+[![license](https://img.shields.io/badge/license-MIT-green)](https://github.com/david2069/modbus-bridge/blob/main/LICENSE)
+
 **Modbus ConBridge**, or **MBCB** for short. Repository, package and command: `modbus-bridge`. Not to be confused with [FranklinWH Modbus Bridge](https://github.com/david2069/franklinwh-modbus-bridge), a sibling project for FranklinWH aGates only.
 
 A bridge for Modbus TCP energy devices: batteries, and solar and hybrid inverters.
