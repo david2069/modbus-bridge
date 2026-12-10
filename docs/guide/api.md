@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $(cat ~/.modbus-bridge-token)" http://127.0.0.1:8
 | `/devices/{id}/control-log` | Every write, refusal and change of "Allow writes" (needs `--settings`) |
 | `/devices/{id}/ha-entities` | Every entity Home Assistant is sent for the device: ids, topics, classes, unit, decimals, enabled by default, state now |
 | `/mqtt` | The MQTT publisher run in this bridge (`--mqtt`): broker, prefixes and each device's state and counts; never the password |
-| `/logs` | The bridge's recent log lines (the latest 2000 since it started), oldest first |
-| `/logs/export?format=text\|json` | The same, filtered by `level`, `source`, `device`, `search`, with serials and IP addresses masked |
+| `/logs` | The bridge's recent log lines, oldest first: the latest 2,000; with `--settings` also those from before a restart (#56) |
+| `/logs/export?format=text\|json` | Every line kept (with `--settings`, every saved one), filtered by `level`, `source`, `device`, `search`, with serials and IP addresses masked |
 
-The full list is at <http://127.0.0.1:8080/docs> while the bridge runs.
+The full list is at <http://127.0.0.1:8080/docs> while the bridge runs, and in the [REST endpoint reference](../developers/api-endpoints.md).

@@ -72,5 +72,12 @@ nav:
     - The API: guide/api.md
     - Writes: guide/writes.md
     - Pause, resume and restart: guide/pause.md
+  - Developers Guide:
+    - developers/index.md
+    - REST API: developers/rest-api.md
+    - REST endpoint reference: developers/api-endpoints.md
+    - How the web page uses the API: developers/web-ui.md
+    - MQTT and Home Assistant: developers/mqtt.md
+    - Contributing: developers/contributing.md
   - Design: design.md
   - Issues: https://github.com/david2069/modbus-bridge/issues
