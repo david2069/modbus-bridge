@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modbus Connection Bridge</title>
 <!-- The bridge's page (design P2U). It holds no data: everything comes from the
@@ -278,7 +279,7 @@
   </nav>
   <div class="side-foot">
     <div>Unofficial · not affiliated with any maker</div>
-    <div>API: <a href="/docs">/docs</a></div>
+    <div>API: <a href="docs">/docs</a></div>
   </div>
 </aside>
 <div>
@@ -311,10 +312,10 @@
 </main>
 </div>
 </div>
-<script src="/ui/chart.js"></script>
+<script src="ui/chart.js"></script>
 <script>
 "use strict";
-const API = "/api/v1";
+const API = "api/v1";  // relative to <base href>: works under HA ingress (#60)
 const KEY = "modbus-bridge-token";
 let token = null, selected = null, tab = "dashboard", timer = null, lastOk = null;
 let devices = [], detail = null, points = null, info = null, quirks = null, audit = null, group = "all";

@@ -2,14 +2,13 @@
 
 **State on 2026-12-10** (release 0.1.0; first written 2026-12-01). This is an early bridge for people comfortable with a terminal. It has been tested against the [FranklinWH gateway emulator](https://pypi.org/project/franklinwh-gateway-emulator/) only, never a real device. Things will change; check the date.
 
-Two ways to run it. Pick one:
+Three ways to run it. Pick one:
 
 | Route | Best for | Home Assistant (MQTT) | Section |
 |---|---|---|---|
 | **Docker Compose** | Running it all the time, with its own Mosquitto broker | Set up in `docker-compose.yml` | [1. Docker Compose](#1-docker-compose) |
 | **Python** | Trying it, or running it in a terminal | `--mqtt` and the broker options | [2. Python](#2-python) |
-
-There is no Home Assistant add-on yet.
+| **Home Assistant add-on** (from release 0.2.0) | Home Assistant OS or Supervised | Nothing to set: the Supervisor's broker | [3. Home Assistant add-on](#3-home-assistant-add-on) |
 
 > **Unofficial software.** Modbus Connection Bridge (`modbus-bridge`) is not made, endorsed or supported by FranklinWH or by any other maker of the devices it reads. Their names are used only to say what it talks to. It is provided as is, under the MIT licence, with no warranty.
 >
@@ -35,7 +34,7 @@ There is no Home Assistant add-on yet.
 1. **Few writes, and none from Home Assistant.** Only the points on the write list ([Writes](docs/guide/writes.md)), through the API. No modes, no charge or discharge; Home Assistant controls come later (queue step Q6b).
 2. **Devices are set at start.** Several devices are listed in a file ([Devices](#devices)); to add or change one, edit the file and restart the bridge. A device that cannot be reached at start is tried again every 30 s while the others are served.
 3. **The quirks are off unless you name them** with `--quirks`, as in [route 2](#2-python).
-4. **No Home Assistant add-on yet**, so on HAOS the publisher's automatic broker setup is not usable today; give the broker and a login by hand ([Home Assistant](docs/guide/home-assistant.md)).
+4. **The Home Assistant add-on comes with release 0.2.0** ([route 3](#3-home-assistant-add-on)). Before it, on HAOS give the broker and a login by hand ([Home Assistant](docs/guide/home-assistant.md)).
 5. **Little editing in the web page.** Its settings are "Allow writes" and the Modbus client's pause, resume and restart; user quirks are added through the API only.
 6. **No published image and no systemd service.** Docker builds the image on your computer ([route 1](#1-docker-compose)); without Docker the bridge runs in a terminal and stops when you close it.
 7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
@@ -178,6 +177,16 @@ Other options:
 When it is ready, the log says `Web page: http://127.0.0.1:8080/ui`. The bare address, `http://127.0.0.1:8080/`, opens the same page.
 
 On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
+
+## 3. Home Assistant add-on
+
+From release 0.2.0, on Home Assistant OS or Supervised. Home Assistant builds the add-on on your machine from this repository's release tag; no image is downloaded.
+
+1. **Settings → Add-ons → Add-on Store → ⋮ → Repositories**, add `https://github.com/david2069/modbus-bridge`.
+2. Install **Modbus Connection Bridge**, set `device_host` (and `pics: SM-000028` for a FranklinWH aGate) on its **Configuration** tab, and start it.
+3. Open **Modbus ConBridge** in the sidebar.
+
+The add-on's own page (`addon/DOCS.md`) lists its options. The broker comes from the Mosquitto broker add-on through the Supervisor. Settings, the control log and the logs are kept in the add-on's `/data`. Security is off and port 8080 is closed; see that page before opening it.
 
 ## Settings from environment variables
 

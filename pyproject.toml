@@ -25,6 +25,7 @@ modbus-bridge = "modbus_bridge.cli:main"
 dev = [
     "openpyxl",  # scripts/convert_pics.py only
     "pytest",
+    "pyyaml",  # tests/test_addon.py reads the add-on's YAML
     "ruff",
 ]
 

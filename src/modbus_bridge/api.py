@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import html
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import datetime, timedelta
 from importlib.resources import files
@@ -110,6 +112,19 @@ async def event_stream(service: DeviceService, keepalive: float = KEEPALIVE) -> 
         service.unsubscribe(queue)
 
 
+#: An ingress prefix: path characters only, never ``//`` (another host).
+_INGRESS_PATH = re.compile(r"/[A-Za-z0-9_\-][A-Za-z0-9_/\-]*")
+
+
+def base_path(request: Request) -> str:
+    """The prefix the browser sees the page under, for ``<base href>`` (#60): Home
+    Assistant serves an add-on's panel under ``/api/hassio_ingress/<token>/`` and says so
+    in ``X-Ingress-Path``, as franklinwh-direct-connect-bridge c78271b ``_base_path`` reads
+    it (MIT). Read per request: the token changes. Anything else is ignored."""
+    path = (request.headers.get("X-Ingress-Path") or "").strip().rstrip("/")
+    return path if _INGRESS_PATH.fullmatch(path) else ""
+
+
 def require_token(request: Request) -> str:
     """Who is calling: ``token N``, N being the token's place in the list from 1, or
     ``no sign-in (address)`` with Security off (the network was checked already)."""
@@ -174,12 +189,16 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     async def root() -> RedirectResponse:
-        """The bare address opens the web page."""
-        return RedirectResponse("/ui")
+        """The bare address opens the web page. Relative, so Home Assistant's ingress
+        keeps its prefix (#60)."""
+        return RedirectResponse("ui")
 
     @app.get("/ui", include_in_schema=False)
-    async def ui() -> HTMLResponse:
+    async def ui(request: Request) -> HTMLResponse:
         page = files("modbus_bridge").joinpath("ui/index.html").read_text(encoding="utf-8")
+        page = page.replace(
+            '<base href="/">', f'<base href="{html.escape(base_path(request))}/">', 1
+        )
         return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
 
     @app.get("/ui/chart.js", include_in_schema=False)

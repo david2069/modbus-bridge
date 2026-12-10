@@ -163,3 +163,75 @@ jobs:
           name: install-smoke-python-${{ matrix.mqtt && 'mqtt' || 'nomqtt' }}
           path: smoke-out/
           if-no-files-found: warn
+
+  # #60: the Home Assistant add-on's image, built as the Supervisor builds it (addon/ as
+  # the context, the HA base from build.yaml) but with BRIDGE_REF = the commit under test,
+  # since the release tag it names may not exist yet. Run with docker run and an
+  # options.json, as the Supervisor would; no Supervisor, so MQTT is off.
+  addon:
+    name: addon-nomqtt
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version under test
+        run: echo "VERSION=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_ENV"
+
+      - name: Start the emulator
+        run: |
+          python -m venv "$RUNNER_TEMP/emulator" && "$RUNNER_TEMP/emulator/bin/pip" install -q "$EMULATOR" "$PAHO" pyyaml
+          nohup "$RUNNER_TEMP/emulator/bin/franklinwh-emulator" serve --host 0.0.0.0 --port 5502 \
+            --setup in-service --no-control > "$RUNNER_TEMP/emulator.log" 2>&1 &
+
+      - name: Build the add-on image
+        env:
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPO: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          base="$("$RUNNER_TEMP/emulator/bin/python" -c 'import yaml; print(yaml.safe_load(open("addon/build.yaml"))["build_from"]["amd64"])')"
+          docker build -t modbus-bridge-addon:smoke --build-arg BUILD_FROM="$base" \
+            --build-arg BRIDGE_REF="$REF" --build-arg REPO="$REPO" addon
+
+      - name: docker run with an options.json
+        run: |
+          mkdir -p "$RUNNER_TEMP/addon-data"
+          printf '%s\n' '{"device_host": "host.docker.internal", "device_port": 5502, "unit": 1,
+            "pics": "SM-000028", "interval": 5, "mqtt": false, "allow_writes": false,
+            "log_level": "info"}' > "$RUNNER_TEMP/addon-data/options.json"
+          docker run -d --name modbus-bridge-addon -p 127.0.0.1:8080:8080 \
+            --add-host host.docker.internal:host-gateway \
+            -v "$RUNNER_TEMP/addon-data:/data" modbus-bridge-addon:smoke
+
+      - name: Smoke check
+        run: |
+          "$RUNNER_TEMP/emulator/bin/python" tools/install_smoke.py --base http://127.0.0.1:8080 \
+            --version "$VERSION" --out smoke-out --log-cmd "docker logs modbus-bridge-addon 2>&1"
+
+      # The sidebar panel: Home Assistant sends X-Ingress-Path; the page must take it as
+      # its base. The settings folder is the add-on's /data.
+      - name: Ingress and /data
+        run: |
+          curl -fsS -H 'X-Ingress-Path: /api/hassio_ingress/smoke' http://127.0.0.1:8080/ui \
+            | grep -F '<base href="/api/hassio_ingress/smoke/">'
+          docker logs modbus-bridge-addon 2>&1 | grep -F 'Settings from the environment:'
+          ls -l "$RUNNER_TEMP/addon-data"
+          test -f "$RUNNER_TEMP/addon-data/modbus-bridge.db"
+
+      - name: Logs
+        if: always()
+        run: |
+          mkdir -p smoke-out
+          docker logs modbus-bridge-addon > smoke-out/addon.log 2>&1 || true
+          cp "$RUNNER_TEMP/emulator.log" smoke-out/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-smoke-addon-nomqtt
+          path: smoke-out/
+          if-no-files-found: warn

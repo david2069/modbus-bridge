@@ -30,7 +30,7 @@ QUIRK_SET = {
 def test_bare_address_redirects_to_the_page() -> None:
     client = TestClient(create_app({}, [TOKEN]))
     answer = client.get("/", follow_redirects=False)
-    assert answer.status_code == 307 and answer.headers["location"] == "/ui"
+    assert answer.status_code == 307 and answer.headers["location"] == "ui"  # relative (#60)
     assert "<html" in client.get("/").text.lower()
 
 

@@ -1,0 +1,6 @@
+# The Supervisor builds the add-on with addon/ as the Docker build context, so the
+# Dockerfile installs the bridge from GitHub (BRIDGE_REF), not from src/. The base is
+# franklinwh-direct-connect-bridge's, the newer of the siblings' two.
+build_from:
+  aarch64: ghcr.io/home-assistant/aarch64-base-python:3.12-alpine3.20
+  amd64: ghcr.io/home-assistant/amd64-base-python:3.12-alpine3.20
