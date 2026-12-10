@@ -74,6 +74,16 @@ Git makes a merge easy to undo (`git revert -m 1 <merge>`); it is the safety net
 2. **A test that passes with the fix disabled proves nothing.** Break the change, run the tests, and put the failing tests in the PR ("Mutation check").
 3. Test the failure paths too: refused, timeout, silent peer, unavailable, disabled.
 
+## Release gates (#67)
+
+As the siblings (franklinwh-direct-connect-bridge `docs/TEST_POLICY.md`, G0–G1s). Every release, and every PR that touches the add-on, packaging or what Home Assistant receives, passes:
+
+1. **G0, install smoke:** CI (`.github/workflows/install-smoke.yml`), every pull request.
+2. **G1, HAOS VM:** `tools/haos_acceptance.py` on the siblings' QEMU VM (`~/dev/haos-qemu`): the add-on installed fresh (as a local app pinned to the commit until the tag exists), the emulator as the device. Its trace (summary with the HAOS, Core and Supervisor versions, screenshots, add-on log, browser console, failed requests) stays in the VM's `results/`; `summary.md` goes in the release PR. VM rules: one VM at a time (Docker Desktop counts), never host port 8123, never the owner's Home Assistant, snapshots only while off.
+3. **G1s, standalone:** `tools/standalone_acceptance.py`: a fresh pip install of the release, then `tools/browser_pass.py`, every tab at desktop (1440×900) and phone (390×844) size, with screenshots, no sideways scroll, no console errors, no failed calls. `summary.md` goes in the release PR.
+4. **Run G1 and G1s one after the other, never together:** both poll the emulator, and a running add-on on the VM is a second client (rule 7). Stop the add-on or the VM first.
+5. Screenshots and traces come from emulator runs only (rule 6) and are checked for rule 4 before anything is published. Playwright: `.venv/bin/pip install playwright websockets`, and Google Chrome.
+
 ## Issues, severity and labels
 
 The siblings' shared policy applies: franklinwh-modbus-bridge [`docs/issue-policy.md`](https://github.com/david2069/franklinwh-modbus-bridge/blob/main/docs/issue-policy.md). In short:
