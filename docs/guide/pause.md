@@ -13,4 +13,4 @@ A Modbus device such as the FranklinWH aGate may take only one client. Before an
 3. **Resume:** by itself at the time, within one poll, or with **Resume now** (`…/modbus-client/resume`). The device is checked again before its values are trusted: if another device answers at the address, it is refused.
 4. **Restart:** **Restart** (`…/modbus-client/restart`) closes the connection and checks the device again at once. It is refused (409) while paused, so a pause never ends by accident.
 5. **The whole bridge:** the same under `/api/v1/modbus-client` acts on every device; `GET /api/v1/modbus-client` says the state of each.
-6. **After a restart of the bridge** a pause still holds: the bridge does not connect to that device until the time. Each pause, resume and restart is a line in the control log (`control-<id>.jsonl`), with the token and reason.
+6. **After a restart of the bridge** a pause still holds: the bridge does not connect to that device until the time. Each pause, resume and restart is a row in the control log (the `control_log` table in `modbus-bridge.db` in the settings folder), with the token and reason.

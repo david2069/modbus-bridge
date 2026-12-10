@@ -67,7 +67,14 @@ nav:
   - Home: index.md
   - Install: install.md
   - Guide:
-    - The web page: guide/web-page.md
+    - The web page:
+      - guide/web-page.md
+      - Dashboard: guide/tabs/dashboard.md
+      - Explorer: guide/tabs/explorer.md
+      - Quirks: guide/tabs/quirks.md
+      - Home Assistant: guide/tabs/home-assistant.md
+      - Logs: guide/tabs/logs.md
+      - Settings: guide/tabs/settings.md
     - Home Assistant (MQTT): guide/home-assistant.md
     - The API: guide/api.md
     - Writes: guide/writes.md
