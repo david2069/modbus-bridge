@@ -8,6 +8,7 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Added
 
+- Every option of `modbus-bridge run` can also be set by an environment variable, named as the siblings name theirs: the option in capitals, with `_` for `-` (`--device-host` is `DEVICE_HOST`). A flag wins over its variable; a bad value stops the start, naming the variable. See INSTALL.md, "Settings from environment variables".
 - With `--settings`, the Logs tab's lines are also kept in `modbus-bridge.db`, the newest 50,000, as both sibling bridges keep theirs: they survive a restart, the tab shows the lines from before it, and **Export** covers them all. Without `--settings`, nothing changes (#56).
 
 ## [0.1.0] - 2026-12-10

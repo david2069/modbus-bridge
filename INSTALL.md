@@ -179,6 +179,26 @@ When it is ready, the log says `Web page: http://127.0.0.1:8080/ui`. The bare ad
 
 On start, the bridge reads every model three times to see which points the device implements. That took a few seconds on the emulator; a real device may be slower. Stop it with Ctrl-C.
 
+## Settings from environment variables
+
+Each option of `modbus-bridge run` can also be given as an environment variable, which suits Docker and Compose. The name is the option's in capitals, with `_` for `-`, and no prefix, as both sibling bridges name theirs:
+
+| Option | Variable | Example |
+|---|---|---|
+| `--device-host` | `DEVICE_HOST` | `DEVICE_HOST=192.0.2.10` |
+| `--listen-port` | `LISTEN_PORT` | `LISTEN_PORT=8080` |
+| `--mqtt` (on/off) | `MQTT` | `MQTT=true` (also `1`, `yes`, `on`; `false`, `0`, `no`, `off`) |
+| `--quirks` (repeatable) | `QUIRKS` | `QUIRKS=/app/quirk_sets,/data/quirks` |
+
+1. A flag on the command line wins over its variable. An empty variable counts as unset.
+2. A value the bridge cannot read stops the start with the variable's name, for example `DEVICE_PORT='abc'`.
+3. The start log names the variables used, without their values.
+4. The MQTT password stays in a file: `MQTT_PASSWORD_FILE`.
+5. `SECURITY` works as before ([Security](#security)).
+6. General names such as `TIMEOUT`, `INTERVAL` and `SETTINGS` are read too; if your shell sets one for something else, the start log shows it.
+
+`modbus-bridge run --help` lists every option.
+
 ## Devices
 
 These work the same in both routes. In Docker Compose, put the options in the `command` list.
