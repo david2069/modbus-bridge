@@ -150,3 +150,14 @@ def test_every_option_is_a_run_option() -> None:
     schema = yaml.safe_load(CONFIG.read_text())["schema"]
     assert {k.upper() for k in schema} <= known
     assert set(addon.FIXED) <= known
+
+
+# #69: the Supervisor's token must reach the bridge
+
+
+def test_cmd_keeps_the_container_environment() -> None:
+    """s6 starts CMD with the environment reset; without with-contenv SUPERVISOR_TOKEN is
+    lost and, with MQTT on, the add-on stops: "No MQTT broker" (found on the HAOS VM, #67)."""
+    dockerfile = (ROOT / "addon" / "Dockerfile").read_text()
+    cmd = [line for line in dockerfile.splitlines() if line.startswith("CMD ")]
+    assert cmd == ['CMD ["/usr/bin/with-contenv", "python3", "-m", "modbus_bridge.addon"]']
