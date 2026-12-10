@@ -28,6 +28,12 @@ def test_page_loads_nothing_from_outside(client: TestClient) -> None:  # noqa: F
     assert "@import" not in page
 
 
+def test_page_declares_its_icon_inline(client: TestClient) -> None:  # noqa: F811
+    """Without it the browser asks for /favicon.ico and logs the 404 as an error (#68)."""
+    page = client.get("/ui").text
+    assert re.findall(r"""<link rel="icon" href="([^"]*)">""", page) == ["data:,"]
+
+
 def test_device_answer_has_interval(client: TestClient) -> None:  # noqa: F811
     assert client.get("/api/v1/devices/unit1", headers=AUTH).json()["interval"] == 60
     assert client.get("/api/v1/devices", headers=AUTH).json()[0]["interval"] == 60
