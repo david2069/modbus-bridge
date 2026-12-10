@@ -6,6 +6,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+### Added
+
+- The Home Assistant add-on has an icon and a logo in the Add-on Store and on its page, where it showed Home Assistant's default, and a **Changelog** tab. The icon is franklinwh-direct-connect-bridge's green badge with a white bolt, and the web page's browser tab shows the same mark (#70).
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

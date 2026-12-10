@@ -161,3 +161,33 @@ def test_cmd_keeps_the_container_environment() -> None:
     dockerfile = (ROOT / "addon" / "Dockerfile").read_text()
     cmd = [line for line in dockerfile.splitlines() if line.startswith("CMD ")]
     assert cmd == ['CMD ["/usr/bin/with-contenv", "python3", "-m", "modbus_bridge.addon"]']
+
+
+# The add-on's store page (#70), after franklinwh-modbus-bridge tests/unit/test_addon_release.py
+# and franklinwh-direct-connect-bridge tests/test_ingress_base_path.py.
+
+
+def test_the_addon_ships_an_icon_and_a_logo() -> None:
+    for name, size in (("icon.png", (128, 128)), ("logo.png", (250, 150))):
+        f = ROOT / "addon" / name
+        assert f.is_file(), f"addon/{name} is missing: the Supervisor shows its default icon"
+        head = f.read_bytes()[:24]
+        assert head[:8] == b"\x89PNG\r\n\x1a\n"
+        assert (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big")) == size
+
+
+def test_the_icons_are_what_the_tool_draws(tmp_path: Path) -> None:
+    """Generated, not opaque binaries: the committed files are the tool's output."""
+    import runpy
+
+    runpy.run_path(str(ROOT / "tools" / "make_addon_icons.py"))["main"]([str(tmp_path)])
+    for name in ("icon.png", "logo.png"):
+        assert (tmp_path / name).read_bytes() == (ROOT / "addon" / name).read_bytes(), name
+
+
+def test_the_addon_changelog_leads_with_this_version() -> None:
+    text = (ROOT / "addon" / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = re.findall(r"^## (\d+\.\d+\.\d+)", text, flags=re.M)
+    assert versions, "addon/CHANGELOG.md has no '## x.y.z' entries"
+    version = re.search(r'^version: "([^"]+)"', CONFIG.read_text(encoding="utf-8"), re.M)
+    assert version and versions[0] == version.group(1)

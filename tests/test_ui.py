@@ -31,7 +31,10 @@ def test_page_loads_nothing_from_outside(client: TestClient) -> None:  # noqa: F
 def test_page_declares_its_icon_inline(client: TestClient) -> None:  # noqa: F811
     """Without it the browser asks for /favicon.ico and logs the 404 as an error (#68)."""
     page = client.get("/ui").text
-    assert re.findall(r"""<link rel="icon" href="([^"]*)">""", page) == ["data:,"]
+    icons = re.findall(r"""<link rel="icon" href="([^"]*)">""", page)
+    assert len(icons) == 1 and icons[0].startswith("data:image/svg+xml,")
+    # The add-on icon's mark (#70, tools/make_addon_icons.py): green badge, white bolt.
+    assert "%2310b981" in icons[0] and "M13 3L6 13h4l-1 8 7-10h-4z" in icons[0]
 
 
 def test_device_answer_has_interval(client: TestClient) -> None:  # noqa: F811
