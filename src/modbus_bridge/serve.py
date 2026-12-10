@@ -40,7 +40,7 @@ from modbus_connection import ModbusConnectionError, ModbusError, ModbusTcpParam
 from modbus_connection.model.sunspec import SunSpecError
 from modbus_connection.tmodbus import ModbusConnection
 
-from . import logbuffer, mqtt
+from . import envopts, logbuffer, mqtt
 from .api import create_app
 from .devices import DevicesError, from_args
 from .logstore import LogStore
@@ -390,9 +390,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     mqtt.add_broker_options(parser)
     parser.add_argument("--mqtt-prefix", default=DEFAULT_PREFIX)
     mqtt.add_log_option(parser)
-    args = parser.parse_args(argv)
+    args, from_env = envopts.parse(parser, argv, skip=("SECURITY",))  # SECURITY: security.py
     mqtt.configure_logging(args.log_level)
     log_buffer = logbuffer.install(logging.getLogger().level)  # the web page's Logs tab
+    if from_env:
+        _LOGGER.info("Settings from the environment: %s", ", ".join(from_env))
     try:
         broker = asyncio.run(check_mqtt(args))
         app = build(args)
