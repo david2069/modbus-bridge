@@ -211,15 +211,18 @@ def create_app(
 
     @app.get(f"{PREFIX}/health")
     async def health() -> dict[str, str]:
+        """The bridge is up, and its version. No device I/O; never needs a token."""
         # The version too, as both siblings' health checks report it (#48).
         return {"status": "ok", "version": __version__}
 
     @app.get(f"{PREFIX}/devices", dependencies=auth)
     async def devices() -> list[dict[str, Any]]:
+        """Every device: id, where it is, identity, ready, last error, refused, paused."""
         return [_summary(service) for service in services.values()]
 
     @app.get(f"{PREFIX}/devices/{{device_id}}", dependencies=auth)
     async def device(device_id: str) -> dict[str, Any]:
+        """One device, with its chain of SunSpec models."""
         service = get_service(device_id)
         detail = _summary(service)
         if service.device is not None:
@@ -240,10 +243,12 @@ def create_app(
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/points", dependencies=auth)
     async def points(device_id: str) -> dict[str, Any]:
+        """Every point now (value, units, availability, quirks applied) and the Last Command."""
         return snapshot_json(get_service(device_id))
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/point-info", dependencies=auth)
     async def point_info(device_id: str) -> dict[str, Any]:
+        """Where each point is read, and what the PICS says. 503 until the device is ready."""
         service = get_service(device_id)
         if service.poller is None:
             raise HTTPException(status_code=503, detail=f"Device {device_id!r} is not ready")
@@ -256,6 +261,7 @@ def create_app(
         count: Annotated[int, Query(ge=1, le=MAX_BLOCK)] = 1,
         table: Literal["holding", "input"] = "holding",
     ) -> dict[str, Any]:
+        """Registers as the device gives them, with no quirk (``table``: holding or input)."""
         service = get_service(device_id)
         if address + count > 65536:
             raise HTTPException(status_code=422, detail="the registers run past 65535")
@@ -274,6 +280,7 @@ def create_app(
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/quirks", dependencies=auth)
     async def quirks(device_id: str) -> dict[str, Any]:
+        """The quirk sets matched and not matched, each quirk with its reason, source and state."""
         service = get_service(device_id)
         if service.quirks is None:
             raise HTTPException(status_code=503, detail=f"Device {device_id!r} is not ready")
@@ -302,10 +309,12 @@ def create_app(
 
     @app.get(user_path, dependencies=auth)
     async def user_quirks(device_id: str) -> dict[str, Any]:
+        """Your own quirks for this device (needs ``--user-quirks``)."""
         return ready(device_id).user_json()
 
     @app.post(f"{user_path}/check", dependencies=auth)
     async def check_user_quirk(device_id: str, body: Annotated[Any, Body()]) -> dict[str, Any]:
+        """Check a user quirk ``{kind, item}`` and preview it, without saving."""
         if not isinstance(body, dict) or set(body) != {"kind", "item"}:
             raise HTTPException(status_code=422, detail="body must be {kind, item}")
         service = ready(device_id)
@@ -323,11 +332,13 @@ def create_app(
 
     @app.get(f"{user_path}/audit", dependencies=auth)
     async def audit(device_id: str, id: str | None = None) -> dict[str, Any]:
+        """The audit log of your own quirks; ``id`` for one item."""
         service = ready(device_id)
         return read(lambda: service.audit_json(id))
 
     @app.get(f"{user_path}/{{kind}}/{{item_id}}/versions", dependencies=auth)
     async def versions(device_id: str, kind: str, item_id: str) -> dict[str, Any]:
+        """Every saved version of one user quirk."""
         service = ready(device_id)
         try:
             check_kind(kind)
@@ -337,6 +348,7 @@ def create_app(
 
     @app.get(f"{user_path}/{{kind}}/{{item_id}}/export", dependencies=auth)
     async def export(device_id: str, kind: str, item_id: str) -> dict[str, Any]:
+        """One user quirk as a file, to share or keep."""
         service = ready(device_id)
         try:
             return service.export_json(kind, item_id)
@@ -353,6 +365,7 @@ def create_app(
     async def save_user_quirk(
         device_id: str, kind: str, item_id: str, item: Annotated[Any, Body()], who: Who
     ) -> dict[str, Any]:
+        """Save one of your own quirks; the item's ``id`` must match the path."""
         if not isinstance(item, dict) or item.get("id") != item_id:
             raise HTTPException(status_code=422, detail="the item's id must match the path")
         return await edit(ready(device_id).save_user_item(kind, item, who))
@@ -361,6 +374,7 @@ def create_app(
     async def remove_user_quirk(
         device_id: str, kind: str, item_id: str, who: Who, reason: str | None = None
     ) -> dict[str, Any]:
+        """Remove one of your own quirks."""
         try:
             warnings = await edit(ready(device_id).remove_user_item(kind, item_id, who, reason))
         except KeyError as err:
@@ -371,6 +385,7 @@ def create_app(
     async def switch_off(
         device_id: str, item_id: str, who: Who, reason: str | None = None
     ) -> dict[str, Any]:
+        """Switch a quirk off for this device, with a reason."""
         warnings = await edit(ready(device_id).switch_off(item_id, True, who, reason))
         return {"id": item_id, "off": True, "warnings": warnings}
 
@@ -378,6 +393,7 @@ def create_app(
     async def switch_on(
         device_id: str, item_id: str, who: Who, reason: str | None = None
     ) -> dict[str, Any]:
+        """Switch a quirk back on."""
         warnings = await edit(ready(device_id).switch_off(item_id, False, who, reason))
         return {"id": item_id, "off": False, "warnings": warnings}
 
@@ -508,12 +524,14 @@ def create_app(
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/settings", dependencies=auth)
     async def settings(device_id: str) -> dict[str, Any]:
+        """Allow writes (value, its source, whether it can change) and the writable points."""
         return get_service(device_id).settings_json()
 
     @app.put(f"{PREFIX}/devices/{{device_id}}/settings/allow_writes")
     async def allow_writes(
         device_id: str, who: Who, body: Annotated[Any, Body()]
     ) -> dict[str, Any]:
+        """Set Allow writes: ``{value: true|false, reason?}``. Needs ``--settings``."""
         service = get_service(device_id)
         if (
             not isinstance(body, dict)
@@ -531,6 +549,7 @@ def create_app(
     async def command(
         device_id: str, who: Who, body: Annotated[Any, Body()], dry: bool = False
     ) -> dict[str, Any]:
+        """Write one point, ``{slug, value}``; ``dry`` only checks. Logged before it is sent."""
         service = get_service(device_id)
         if not isinstance(body, dict) or set(body) != {"slug", "value"}:
             raise HTTPException(status_code=422, detail="body must be {slug, value}")
@@ -568,6 +587,7 @@ def create_app(
 
         @app.get(base, dependencies=auth)
         async def client_state(device_id: str | None = None) -> dict[str, Any]:
+            """The Modbus client's state: this device's, or, bridge-wide, each device's."""
             if device:
                 return get_service(device_id or "").client_json()
             return {"devices": [s.client_json() for s in services.values()]}
@@ -576,6 +596,7 @@ def create_app(
         async def pause(
             who: Who, body: Annotated[Any, Body()], device_id: str | None = None
         ) -> dict[str, Any]:
+            """Pause the Modbus client: ``{minutes}`` or ``{until}``, and a ``reason``."""
             until, reason = pause_body(body)
             return await act(which(device_id), lambda s: s.pause_client(until, reason, who))
 
@@ -583,6 +604,7 @@ def create_app(
         async def resume(
             who: Who, body: Annotated[Any, Body()] = None, device_id: str | None = None
         ) -> dict[str, Any]:
+            """Resume the Modbus client now."""
             reason = reason_of(body)
             return await act(which(device_id), lambda s: s.resume_client(who, reason))
 
@@ -590,6 +612,7 @@ def create_app(
         async def restart(
             who: Who, body: Annotated[Any, Body()] = None, device_id: str | None = None
         ) -> dict[str, Any]:
+            """Close the connection and check the device again; refused (409) while paused."""
             reason = reason_of(body)
             paused = [s for s in one_or_all(which(device_id)) if s.client_json()["state"] != "on"]
             if paused and not device:  # all or none, so none is half done
@@ -603,6 +626,7 @@ def create_app(
 
     @app.get(f"{PREFIX}/devices/{{device_id}}/events", dependencies=auth)
     async def events(device_id: str) -> StreamingResponse:
+        """Server-sent events: snapshot, then change, removed, device and command."""
         service = get_service(device_id)
         return StreamingResponse(
             event_stream(service),
