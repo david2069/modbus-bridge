@@ -65,3 +65,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Commit: `69cc898c93b8f46c8414fe94efa1a731dd469ecd`
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `HA_PRECISION` in `src/modbus_bridge/mqtt_publisher.py`: the idea and Direct Connect's decimals for SoC, °C, V, W, ms, kWh and Hz, extended here to more units and to every %; written anew.
+
+## 9. franklinwh-direct-connect-bridge (the add-on icon and the web page icon)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `tools/make_addon_icons.py` (commit `71f6d6ca2cf5353d974805f408b3115ea6c86308`); the inline icon in `src/franklinwh_direct_connect_bridge/templates/index.html` (commit `baec0cc80d9aece09b3ed6c535830b0e31e3b710`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `tools/make_addon_icons.py`, which draws `addon/icon.png` and `addon/logo.png` (the same green badge and white bolt; only the default output folder differs), and the `<link rel="icon">` in `src/modbus_bridge/ui/index.html`, taken unchanged. The owner's choice (#70). The add-on's `addon/CHANGELOG.md` follows franklinwh-modbus-bridge `addon/CHANGELOG.md` (commit `4049fa9`), and its check that the newest entry is the add-on's version follows that repo's `tests/unit/test_addon_release.py`.
