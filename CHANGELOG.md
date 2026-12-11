@@ -6,6 +6,8 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
 ### Added
 
 - The Home Assistant add-on has an icon and a logo in the Add-on Store and on its page, where it showed Home Assistant's default, and a **Changelog** tab. The icon is franklinwh-direct-connect-bridge's green badge with a white bolt, and the web page's browser tab shows the same mark (#70).
@@ -54,6 +56,7 @@ The first release.
 - Checking or saving a user reading no longer reads the device while its Modbus client is paused, refused or not yet checked after a lost link; it answers 503 with the reason, as the register reader does, and a paused link stays closed (#13).
 - A write that the device accepted but whose read-back then failed was reported as "nothing was written". It is now reported as written but not confirmed, with the read-back error, and the control log records the result (#12).
 
-[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/david2069/modbus-bridge/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/david2069/modbus-bridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/david2069/modbus-bridge/releases/tag/v0.1.0
