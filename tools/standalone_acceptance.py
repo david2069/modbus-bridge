@@ -84,7 +84,8 @@ def main(argv=None) -> int:
     checks: list[dict] = []
 
     def check(name, ok, detail=""):
-        checks.append({"check": name, "ok": bool(ok), "detail": str(detail)})
+        detail = install_smoke.public(str(detail))
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
 
     proc = None

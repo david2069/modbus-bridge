@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import atexit
 import datetime
 import json
 import pathlib
 import re
+import signal
 import sys
 import time
 import urllib.error
@@ -50,6 +52,11 @@ MANUFACTURER = "FranklinWH"  # what the emulator reports as its maker (SunSpec m
 # here (rule 8), so these two are not counted as missing.
 S6_START = "s6-rc: info: service s6rc-oneshot-runner: starting"
 NO_VALUE_YET = ("_last_command", "_last_command_result")
+# The client's own limit on one call to the VM, on top of the Supervisor's `timeout`: without
+# it a call Home Assistant never answers waits for ever (#76: one run stalled three hours).
+WS_SLACK = 30
+SV_TIMEOUT = 60  # the Supervisor's limit for a call that names none
+RUN_LIMIT = 3600  # the whole run, seconds (#76); --limit changes it
 
 
 def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the siblings')
@@ -59,6 +66,7 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     ap.add_argument("--device", required=True, help="host:port of the emulator, as the VM sees it")
     ap.add_argument("--commit", default="", help="the commit the add-on's BRIDGE_REF names")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--limit", type=int, default=RUN_LIMIT, help="seconds for the whole run")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(pathlib.Path(a.vm).expanduser()))
     import hatoken
@@ -82,14 +90,21 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
                         raise RuntimeError(f"{msg}: {r.get('error')}")
                     return r.get("result")
 
-    def ws(msg: dict):
-        return asyncio.run(_ws(msg))
+    def ws(msg: dict, limit: float | None = None):
+        limit = SV_TIMEOUT + WS_SLACK if limit is None else limit
+        try:
+            return asyncio.run(asyncio.wait_for(_ws(msg), limit))
+        except TimeoutError:
+            raise RuntimeError(
+                f"no answer from Home Assistant in {limit:.0f} s: {msg.get('endpoint', msg)}"
+            ) from None
 
-    def sv(method: str, endpoint: str, data=None, timeout=60):
+    def sv(method: str, endpoint: str, data=None, timeout=None):
+        timeout = SV_TIMEOUT if timeout is None else timeout
         m = {"type": "supervisor/api", "endpoint": endpoint, "method": method, "timeout": timeout}
         if data is not None:
             m["data"] = data
-        return ws(m)
+        return ws(m, timeout + WS_SLACK)
 
     slug = a.slug
     info = sv("get", "/info")
@@ -107,11 +122,36 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     notes: list[str] = []
 
     def check(name, ok, detail=""):
-        checks.append({"check": name, "ok": bool(ok), "detail": str(detail)})
+        detail = install_smoke.public(str(detail))
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
 
     def save(name, obj):
         (run / "api" / f"{name}.json").write_text(json.dumps(obj, indent=1, default=str))
+
+    def out_of_time(*_):
+        last = checks[-1]["check"] if checks else "the start"
+        check(f"the run finished within {a.limit} s", False, f"stopped after: {last}")
+        finish(run, slug, version, info, checks, notes)
+        raise SystemExit(1)
+
+    signal.signal(signal.SIGALRM, out_of_time)
+    signal.alarm(a.limit)
+
+    def leave_stopped():
+        """Stop the add-on and turn off Start on boot, so it does not start with the VM next
+        time and poll the emulator while another run uses it (rule 7, #76)."""
+        signal.alarm(0)
+        for endpoint, data in (
+            (f"/addons/{slug}/stop", {}),
+            (f"/addons/{slug}/options", {"boot": "manual"}),
+        ):
+            try:
+                sv("post", endpoint, data, 120)
+            except (RuntimeError, OSError) as e:
+                print(f"WARNING could not {endpoint}: {e}", flush=True)
+
+    atexit.register(leave_stopped)
 
     # 1. A fresh install, the emulator as the device, the web port opened for the checks.
     if store[slug].get("installed"):
