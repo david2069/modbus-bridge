@@ -72,16 +72,38 @@
   header .fetched { color: var(--muted); font-size: 13px; }
   .topbar .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
   main { padding: 16px 20px; max-width: 1500px; }
-  @media (max-width: 800px) {
-    .shell { grid-template-columns: minmax(0, 1fr); }
-    .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center;
-               align-content: flex-start;
-               border-right: 0; border-bottom: 1px solid var(--line); }
-    .brand { border-bottom: 0; }
-    nav.side { flex-direction: row; flex-wrap: wrap; padding: 4px 8px 8px; }
-    nav.side button { padding: 6px 8px; } .side-foot { display: none; }
-    main, header.topbar { padding-left: 16px; padding-right: 16px; }
-  }
+  /* Phones: a bottom tab bar instead of the sidebar (#82), after
+     franklinwh-direct-connect-bridge b751689 templates/partials/bottom-nav.html (MIT). The
+     page sets body.narrow from the screen width (layoutNav below), not this sheet. */
+  nav.bottom, .more-sheet { display: none; }
+  body.narrow .shell { grid-template-columns: minmax(0, 1fr); }
+  body.narrow .sidebar { display: none; }
+  body.narrow main, body.narrow header.topbar { padding-left: 16px; padding-right: 16px; }
+  body.narrow main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.narrow nav.bottom { display: flex; align-items: stretch; position: fixed; left: 0; right: 0; bottom: 0;
+                           z-index: 20; background: var(--panel); border-top: 1px solid var(--line);
+                           padding-bottom: env(safe-area-inset-bottom); }
+  nav.bottom button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column;
+                      align-items: center; justify-content: center; gap: 2px; padding: 6px 2px; border: 0;
+                      border-radius: 0; background: none; color: var(--muted); font-size: 10px; line-height: 1.15;
+                      text-align: center; }
+  nav.bottom button svg { width: 22px; height: 22px; flex: none; }
+  nav.bottom button[aria-selected="true"], nav.bottom button[aria-expanded="true"],
+  nav.bottom button.holds-current { color: var(--accent); font-weight: 600; }
+  body.narrow .more-sheet.open { display: block; position: fixed; left: 0; right: 0; top: 0; z-index: 19;
+                                 bottom: calc(52px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.5); }
+  .more-sheet .sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px; background: var(--panel);
+                       border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+  .more-sheet .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--faint); margin: 0 auto 16px; }
+  .more-sheet .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .more-sheet .grid + .grid { margin-top: 8px; }
+  .more-sheet .grid > * { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px;
+                          padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+                          color: var(--fg); font-size: 13px; text-decoration: none; text-align: center; }
+  .more-sheet .grid > * svg { width: 16px; height: 16px; flex: none; }
+  .more-sheet .grid > [aria-selected="true"] { background: var(--accent-soft); color: var(--accent);
+                                               border-color: var(--accent); font-weight: 600; }
+  .more-sheet .back { grid-column: 3; }
   form.token { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   input, button, select { font: inherit; color: inherit; background: var(--panel);
                           border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
@@ -316,6 +338,17 @@
   </div>
 </main>
 </div>
+</div>
+<!-- Filled by layoutNav() from the sidebar's tab buttons, so the two never differ. -->
+<nav class="bottom" id="bottom-nav" aria-label="Tabs" role="tablist"></nav>
+<div class="more-sheet" id="more-sheet">
+  <div class="sheet">
+    <div class="grip"></div>
+    <div class="grid" id="more-tabs"></div>
+    <div class="grid">
+      <button type="button" class="back" id="more-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 19l-7-7 7-7"/></svg>Back</button>
+    </div>
+  </div>
 </div>
 <script src="ui/chart.js"></script>
 <script>
@@ -1628,7 +1661,7 @@ function renderClient() {
 }
 
 function renderSettings() {
-  if (!settings) return [el("p", { class: "small" }, "Loading…")];
+  if (!settings) return [el("p", { class: "small" }, "Loading…"), ...renderNavLayout()];
   const box = el("input", { type: "checkbox", id: "allow-writes", disabled: !settings.can_change || saving });
   box.checked = settings.allow_writes;
   const reason = el("input", { type: "text", id: "allow-writes-reason", placeholder: "Reason (kept in the control log)",
@@ -1666,15 +1699,83 @@ function renderSettings() {
         : typeof w.value === "object" ? (w.value.name || w.value.value) : `${w.value}${w.units ? " " + w.units : ""}`),
       el("td", { class: "small" }, w.options ? w.options.join(", ") : rangeText(w.min, w.max)),
       el("td", null, w.on_device ? "yes" : "no")))));
+  out.push(...renderNavLayout());
   return out;
+}
+
+// Sidebar or bottom bar (#82). As franklinwh-direct-connect-bridge 4843cf2
+// static/js/app.js:490-523 (MIT): phones (up to 699 px, the same query as
+// franklinwh-modbus-bridge PHONE_NAV_QUERY, app.js:180) get the bottom bar, wider screens
+// the sidebar, and Settings can force either one for this browser. The bar holds as many
+// tabs as fit at about 64 px each (at least 4); if they do not all fit, the last slot is
+// More, which opens a sheet with the rest.
+const NARROW_QUERY = "(max-width: 699px)";
+const NAV_LAYOUT_KEY = "modbus-bridge-nav-layout";
+const NAV_LAYOUTS = { auto: "Auto (by screen width)", sidebar: "Sidebar only (no bottom bar)", bottom: "Bottom bar only" };
+const narrowQuery = matchMedia(NARROW_QUERY);
+let navLayout = "auto", moreOpen = false, navWidth = 0;
+try { const v = localStorage.getItem(NAV_LAYOUT_KEY); if (v in NAV_LAYOUTS) navLayout = v; } catch (e) { /* default auto */ }
+
+function isNarrow() {
+  return navLayout === "sidebar" ? false : navLayout === "bottom" ? true : narrowQuery.matches;
+}
+
+function markTabs() {
+  for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  const more = $("more");
+  if (more) more.classList.toggle("holds-current", !!$("more-tabs").querySelector(`[data-tab="${tab}"]`));
+}
+
+function layoutNav() {
+  const narrow = isNarrow();
+  navWidth = window.innerWidth;
+  document.body.classList.toggle("narrow", narrow);
+  const tabs = [...document.querySelectorAll("nav.side [data-tab]")];
+  const slots = Math.max(4, Math.min(tabs.length, Math.floor((navWidth || 375) / 64)));
+  const onBar = slots >= tabs.length ? tabs : tabs.slice(0, slots - 1);
+  const rest = tabs.slice(onBar.length);
+  const copy = (b) => { const c = b.cloneNode(true); c.removeAttribute("aria-controls"); return c; };
+  const bar = onBar.map(copy);
+  if (rest.length) {
+    bar.push(el("button", { type: "button", id: "more", "aria-expanded": String(moreOpen), "aria-controls": "more-sheet" }));
+    bar[bar.length - 1].innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More';
+    bar[bar.length - 1].addEventListener("click", () => { moreOpen = !moreOpen; layoutNav(); });
+  }
+  $("bottom-nav").replaceChildren(...bar);
+  // The sidebar's footer is hidden with it, so the API docs link is in the sheet too.
+  const docs = el("a", { href: "docs" });
+  docs.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6"/></svg>API docs';
+  $("more-tabs").replaceChildren(...rest.map(copy), docs);
+  if (!narrow || !rest.length) moreOpen = false;
+  $("more-sheet").classList.toggle("open", narrow && moreOpen);
+  markTabs();
+}
+
+function setNavLayout(v) {
+  navLayout = v in NAV_LAYOUTS ? v : "auto";
+  try { localStorage.setItem(NAV_LAYOUT_KEY, navLayout); } catch (e) { /* this page view only */ }
+  layoutNav();
+}
+
+function renderNavLayout() {
+  const pick = el("select", { id: "nav-layout", "aria-label": "Navigation" },
+    ...Object.entries(NAV_LAYOUTS).map(([k, label]) => el("option", { value: k }, label)));
+  pick.value = navLayout;
+  pick.addEventListener("change", () => setNavLayout(pick.value));
+  return [
+    el("h3", null, "This browser"),
+    el("div", { class: "setting" }, el("label", { for: "nav-layout" }, "Navigation"), pick),
+    el("p", { class: "small" }, "Auto shows the bottom bar on phones and the sidebar on wider screens. "
+      + "Kept in this browser only."),
+  ];
 }
 
 function render() {
   renderDevices();
-  for (const b of document.querySelectorAll("nav [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  markTabs();
   $("filter-row").classList.toggle("hidden", tab !== "points");
   // Do not redraw under someone typing a reason: it would take the cursor away.
-  if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason"].includes(document.activeElement.id)) return;
+  if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason", "nav-layout"].includes(document.activeElement.id)) return;
   // The Logs tab stays in place, so the search box keeps its cursor while lines come in.
   if (tab === "logs" && logsEl && logsEl.parentNode === $("panel")) { drawLogs(); return; }
   if (tab === "ha" && haEl && haEl.parentNode === $("panel")) { drawHa(); return; }
@@ -1788,9 +1889,19 @@ $("sources").addEventListener("click", () => {
   render();
 });
 $("filter").addEventListener("input", () => { if (tab === "points") $("panel").replaceChildren(...renderPoints()); });
-for (const b of document.querySelectorAll("nav [data-tab]")) {
-  b.addEventListener("click", () => { tab = b.dataset.tab; render(); refresh(); });
-}
+// Every [data-tab] button (sidebar, bottom bar, More sheet) opens its tab.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-tab]");
+  if (!b) return;
+  tab = b.dataset.tab; moreOpen = false; layoutNav(); render(); refresh();
+});
+$("more-back").addEventListener("click", () => { moreOpen = false; layoutNav(); });
+$("more-sheet").addEventListener("click", (e) => { if (e.target.id === "more-sheet") { moreOpen = false; layoutNav(); } });
+narrowQuery.addEventListener("change", layoutNav);
+// The bar's slots follow the width (rotating a phone gives more); innerWidth does not
+// change when the address bar hides on scroll, so this does not redraw then.
+window.addEventListener("resize", () => { if (window.innerWidth !== navWidth) layoutNav(); });
+layoutNav();
 // With Security off the API answers without a token; with it on, a 401 shows the form.
 signIn(store("get"));
 </script>
