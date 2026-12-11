@@ -103,6 +103,67 @@ def check_layouts(b, url: str, token: str, check) -> None:
         ctx.close()
 
 
+def check_sidebar(b, url: str, token: str, check) -> None:
+    """The icon rail and the footer (#84): the version from health, the links, Collapse with
+    a tip naming each icon, kept after a reload, and Expand."""
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, timezone_id="UTC")
+    if token:
+        ctx.add_init_script(f"sessionStorage.setItem({KEY!r}, {token!r})")
+    pg = ctx.new_page()
+    pg.goto(url)
+    pg.wait_for_selector("#panel > *")
+    pg.wait_for_function("document.querySelector('#version').textContent !== ''")
+    health = pg.evaluate("() => fetch('api/v1/health').then(r => r.json())")
+    foot = pg.evaluate(
+        """() => ({version: document.querySelector('#version').textContent,
+                   links: [...document.querySelectorAll('.side-foot .links a')]
+                     .map(a => [a.textContent, a.target])})"""
+    )
+    check(
+        "sidebar footer: version and links",
+        foot["version"] == f"v{health['version']}"
+        and [t for t, _ in foot["links"]] == ["GitHub", "Docs", "Issues"]
+        and all(t == "_blank" for _, t in foot["links"]),
+        json.dumps(foot),
+    )
+
+    def width() -> float:
+        return pg.evaluate("() => document.querySelector('.sidebar').getBoundingClientRect().width")
+
+    def labels() -> int:
+        return pg.evaluate(
+            "() => [...document.querySelectorAll('.sidebar .label')]"
+            ".filter(e => e.getClientRects().length).length"
+        )
+
+    open_w, open_labels = width(), labels()
+    pg.locator("#collapse").click()
+    rail_w, rail_labels = width(), labels()
+    pg.locator("nav.side [data-tab=logs]").hover()
+    tip = pg.evaluate(
+        "() => { const t = document.querySelector('#rail-tip');"
+        " return t.getClientRects().length ? t.textContent : ''; }"
+    )
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    kept = width()
+    pg.locator("#expand").click()
+    back = width()
+    check(
+        "sidebar: Collapse to icons, tip names them, kept, Expand",
+        open_w > 200
+        and open_labels == 6
+        and rail_w <= 60
+        and rail_labels == 0
+        and tip == "Logs"
+        and kept <= 60
+        and back > 200,
+        f"open {open_w} px {open_labels} labels, rail {rail_w} px {rail_labels} labels, "
+        f"tip {tip!r}, after reload {kept} px, expanded {back} px",
+    )
+    ctx.close()
+
+
 def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
     """Open ``base`` + ``ui`` at each viewport and judge every tab; ``check(name, ok, detail)``."""
     try:
@@ -185,6 +246,7 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 )
             if name == "desktop":
                 check_layouts(b, url, token, check)
+                check_sidebar(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")

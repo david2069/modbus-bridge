@@ -6,6 +6,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+### Added
+
+- The sidebar can be collapsed to a narrow strip of icons: click **Collapse** at its foot or the logo, and **»** or the logo to open it again. Hovering an icon names it. The choice is kept in the browser. The sidebar's foot now shows the bridge's version and links to GitHub, the docs and Issues (#84).
+
 ### Changed
 
 - The web page on a phone (up to 699 px wide, as the sibling bridges) has a tab bar at the bottom instead of a row of buttons at the top. Tabs that don't fit are under **More**, which also links the API docs. It switches when the phone is turned or the window resized. Screens from 700 px wide keep the sidebar; before, it changed at 800 px. Settings → This browser → **Navigation** can force the sidebar or the bottom bar (#82).

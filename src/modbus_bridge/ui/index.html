@@ -35,13 +35,14 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100vh; }
+  .shell { display: grid; grid-template-columns: var(--side-w, 220px) minmax(0, 1fr); align-items: start; min-height: 100vh; }
   .sidebar { background: var(--panel); border-right: 1px solid var(--line); display: flex;
              flex-direction: column; position: sticky; top: 0; height: 100vh; }
   .brand { display: flex; gap: 10px; align-items: center; padding: 14px 14px 12px;
            border-bottom: 1px solid var(--line); }
   .brand .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent);
-                 display: grid; place-items: center; color: #fff; flex: none; }
+                 display: grid; place-items: center; color: #fff; flex: none; padding: 0; border: 0; }
+  .brand .logo svg { width: 18px; height: 18px; }
   .brand b { display: block; font-size: 14px; } .brand small { color: var(--muted); font-size: 12px; }
   nav.side { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; }
   nav.side button { display: flex; gap: 10px; align-items: center; border: 0; background: none;
@@ -52,6 +53,28 @@
   .side-foot { margin-top: auto; padding: 12px 14px; color: var(--muted); font-size: 11.5px;
                border-top: 1px solid var(--line); text-align: center; }
   .side-foot a { color: var(--muted); margin: 0 4px; }
+  .side-foot > div + div { margin-top: 4px; }
+  .side-foot .links a:hover { color: var(--accent); } .side-foot .links a.issues:hover { color: var(--warn); }
+  .side-foot .version { font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .side-foot .collapse, .side-foot .expand { width: 100%; margin-top: 6px; border: 0; background: none;
+                                             color: var(--muted); font-size: 11px; padding: 4px; }
+  .side-foot .collapse:hover { background: var(--panel-2); color: var(--fg); }
+  .side-foot .expand { display: none; border: 1px solid var(--line); background: var(--panel-2); color: var(--fg);
+                       padding: 6px 0; border-radius: 8px; }
+  .side-foot .expand svg { width: 18px; height: 18px; vertical-align: middle; }
+  /* The icon rail (#84), after franklinwh-direct-connect-bridge b751689
+     templates/partials/sidebar.html (MIT): icons only, the name in a tip on hover. */
+  body.rail { --side-w: 56px; }
+  body.rail .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+  body.rail .brand > div, body.rail .sidebar .label { display: none; }
+  body.rail nav.side { padding-left: 6px; padding-right: 6px; }
+  body.rail nav.side button { justify-content: center; padding: 9px 0; }
+  body.rail .side-foot { padding: 10px 6px; }
+  body.rail .side-foot > * { display: none; }
+  body.rail .side-foot > .expand { display: block; }
+  .rail-tip { position: fixed; left: 60px; z-index: 30; padding: 5px 10px; border-radius: 6px; font-size: 12px;
+              font-weight: 500; white-space: nowrap; pointer-events: none; background: var(--fg); color: var(--bg);
+              box-shadow: 0 4px 12px rgba(0,0,0,.2); }
   header.topbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; min-height: 52px;
                   padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--panel);
                   position: sticky; top: 0; z-index: 5; }
@@ -293,21 +316,29 @@
 <div class="shell">
 <aside class="sidebar">
   <div class="brand">
-    <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
+    <button type="button" class="logo" id="rail-toggle" title="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></button>
     <div><b>Modbus Connection Bridge</b><small>MBCB · Modbus TCP</small></div>
   </div>
   <nav class="side" role="tablist">
-    <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
-    <button type="button" role="tab" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Explorer</button>
-    <button type="button" role="tab" data-tab="quirks" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg>Quirks</button>
-    <button type="button" role="tab" data-tab="ha" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home Assistant</button>
-    <button type="button" role="tab" data-tab="logs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Logs</button>
-    <button type="button" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+    <button type="button" role="tab" data-tab="dashboard" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="label">Dashboard</span></button>
+    <button type="button" role="tab" data-tab="points" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="label">Explorer</span></button>
+    <button type="button" role="tab" data-tab="quirks" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="label">Quirks</span></button>
+    <button type="button" role="tab" data-tab="ha" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span class="label">Home Assistant</span></button>
+    <button type="button" role="tab" data-tab="logs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg><span class="label">Logs</span></button>
+    <button type="button" role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="label">Settings</span></button>
   </nav>
+  <!-- Links as franklinwh-modbus-bridge 256d8e0 templates/partials/sidebar.html (MIT): the
+       only in-page route to where defects go. Absolute URLs: a relative one in a new window
+       leaves Home Assistant's ingress. -->
   <div class="side-foot">
+    <div class="links"><a href="https://github.com/david2069/modbus-bridge" target="_blank" rel="noopener noreferrer" title="Source code on GitHub">GitHub</a>·<a href="https://david2069.github.io/modbus-bridge/" target="_blank" rel="noopener noreferrer" title="User guide">Docs</a>·<a href="https://github.com/david2069/modbus-bridge/issues" target="_blank" rel="noopener noreferrer" class="issues" title="Report a bug or ask for a feature here, not to your device's maker">Issues</a></div>
     <div>Unofficial · not affiliated with any maker</div>
     <div>API: <a href="docs">/docs</a></div>
+    <div class="version" id="version"></div>
+    <button type="button" class="collapse" id="collapse">◀ Collapse</button>
+    <button type="button" class="expand" id="expand" title="Expand sidebar" aria-label="Expand sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg></button>
   </div>
+  <div class="rail-tip hidden" id="rail-tip" role="tooltip"></div>
 </aside>
 <div>
 <header class="topbar">
@@ -1770,6 +1801,33 @@ function renderNavLayout() {
   ];
 }
 
+// The icon rail (#84). As franklinwh-direct-connect-bridge 4843cf2 static/js/app.js
+// (setSidebar, initSidebar; MIT): the logo, Collapse and Expand switch it; it is kept in this
+// browser, but only from wider screens, and a phone-sized window starts collapsed.
+const RAIL_KEY = "modbus-bridge-sidebar-collapsed";
+let rail = false, tipTimer = null;
+try { rail = localStorage.getItem(RAIL_KEY) === "1"; } catch (e) { /* default open */ }
+if (narrowQuery.matches) rail = true;
+
+function hideTip() { clearTimeout(tipTimer); $("rail-tip").classList.add("hidden"); }
+
+function setRail(v) {
+  rail = v;
+  document.body.classList.toggle("rail", rail);
+  $("rail-toggle").title = rail ? "Expand sidebar" : "Collapse sidebar";
+  if (!narrowQuery.matches) { try { localStorage.setItem(RAIL_KEY, rail ? "1" : "0"); } catch (e) { /* this page view only */ } }
+  hideTip();
+}
+
+function showTip(b) {
+  if (!rail) return;
+  const r = b.getBoundingClientRect(), tip = $("rail-tip");
+  tip.textContent = b.getAttribute("aria-label");
+  tip.style.top = `${Math.round(r.top + r.height / 2 - 12)}px`;
+  tip.classList.remove("hidden");
+  clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 1500);
+}
+
 function render() {
   renderDevices();
   markTabs();
@@ -1897,7 +1955,23 @@ document.addEventListener("click", (e) => {
 });
 $("more-back").addEventListener("click", () => { moreOpen = false; layoutNav(); });
 $("more-sheet").addEventListener("click", (e) => { if (e.target.id === "more-sheet") { moreOpen = false; layoutNav(); } });
-narrowQuery.addEventListener("change", layoutNav);
+narrowQuery.addEventListener("change", (e) => { if (e.matches && navLayout === "auto") setRail(true); layoutNav(); });
+// A hidden label leaves a button without a name, so each tab button carries it.
+for (const b of document.querySelectorAll("nav.side [data-tab]")) {
+  b.setAttribute("aria-label", b.querySelector(".label").textContent);
+  b.addEventListener("mouseenter", () => showTip(b));
+  b.addEventListener("focus", () => showTip(b));
+  b.addEventListener("mouseleave", hideTip);
+  b.addEventListener("blur", hideTip);
+}
+$("rail-toggle").addEventListener("click", () => setRail(!rail));
+$("collapse").addEventListener("click", () => setRail(true));
+$("expand").addEventListener("click", () => setRail(false));
+setRail(rail);
+// The version, as both siblings' sidebars show it. Health needs no token.
+fetch(API + "/health", { cache: "no-store" }).then((r) => r.ok ? r.json() : Promise.reject(new Error(r.status)))
+  .then((h) => { $("version").textContent = h.version ? `v${h.version}` : "version not known"; })
+  .catch(() => { $("version").textContent = "version not known"; });
 // The bar's slots follow the width (rotating a phone gives more); innerWidth does not
 // change when the address bar hides on scroll, so this does not redraw then.
 window.addEventListener("resize", () => { if (window.innerWidth !== navWidth) layoutNav(); });
