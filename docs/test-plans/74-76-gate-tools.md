@@ -28,3 +28,10 @@ The repo venv. For T4 and T5: the emulator (rule 6), and for T5 the HAOS VM unde
 2. A SIGKILL of the tool skips the exit hook.
 
 ## Results
+2026-12-11, branch `fix/74-76-gate-tools` (400e2b0):
+
+1. **T1 passed:** `tests/test_haos_acceptance.py`, 3 passed.
+2. **T2 passed:** no per-call limit, or no run limit: the tests hang (killed after 40 s), the bug as it was; no exit hook, or `boot` not set: `test_a_run_over_its_limit_fails_and_still_writes_the_summary` fails; no redaction: `test_summaries_show_the_home_folder_as_tilde` fails.
+3. **T3 passed:** 815 passed; ruff check and format clean; mkdocs `--strict` built.
+4. **T4 passed:** G1s (v0.2.0) 31/31; summary.md and summary.json hold no home path; the log check shows `~/dev/haos-qemu/results/g1s/…/bridge.log`.
+5. **T5 passed:** G1 (the store add-on, v0.2.0) 38/38; no home path in the summary; afterwards the add-on was `stopped` with boot `manual`. On that VM boot, before the run, both of this bridge's add-ons stayed stopped (set to manual by hand after #70's run).
