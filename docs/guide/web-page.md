@@ -12,3 +12,5 @@ It has six tabs, each for the device chosen on the left:
 4. [Home Assistant](tabs/home-assistant.md): every entity this bridge sends Home Assistant.
 5. [Logs](tabs/logs.md): the bridge's log, the writes and the audit of your own quirks.
 6. [Settings](tabs/settings.md): Allow writes, the Modbus client, MQTT and the points that may be written.
+
+Everything here can also be done without a browser: [Without the web page](without-web-page.md).

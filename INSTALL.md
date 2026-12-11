@@ -34,7 +34,7 @@ Three ways to run it. Pick one:
 1. **Few writes, and none from Home Assistant.** Only the points on the write list ([Writes](docs/guide/writes.md)), through the API. No modes, no charge or discharge; Home Assistant controls come later (queue step Q6b).
 2. **Devices are set at start.** Several devices are listed in a file ([Devices](#devices)); to add or change one, edit the file and restart the bridge. A device that cannot be reached at start is tried again every 30 s while the others are served.
 3. **The quirks are off unless you name them** with `--quirks`, as in [route 2](#2-python).
-4. **The Home Assistant add-on comes with release 0.2.0** ([route 3](#3-home-assistant-add-on)). Before it, on HAOS give the broker and a login by hand ([Home Assistant](docs/guide/home-assistant.md)).
+4. **The Home Assistant add-on needs release 0.2.0 or later** ([route 3](#3-home-assistant-add-on)). With an older release, on HAOS give the broker and a login by hand ([Home Assistant](docs/guide/home-assistant.md)).
 5. **Little editing in the web page.** Its settings are "Allow writes" and the Modbus client's pause, resume and restart; user quirks are added through the API only.
 6. **No published image and no systemd service.** Docker builds the image on your computer ([route 1](#1-docker-compose)); without Docker the bridge runs in a terminal and stops when you close it.
 7. **The PICS profile is not checked against your device.** Load `SM-000028.json` only for a FranklinWH aGate.
@@ -269,6 +269,7 @@ Then start the bridge as in [route 2](#2-python), with `--device-host 127.0.0.1 
 3. [The API](docs/guide/api.md): the REST paths.
 4. [Writes](docs/guide/writes.md): allow writes and write a point.
 5. [Pause, resume and restart](docs/guide/pause.md): free the device for another Modbus client.
+6. [Without the web page](docs/guide/without-web-page.md): set up and run the bridge from the command line and the API only.
 
 ## Upgrading
 

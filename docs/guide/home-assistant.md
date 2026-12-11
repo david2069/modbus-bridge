@@ -43,7 +43,7 @@ For the Mosquitto add-on, make the user under **Settings → People → Users** 
 
 **Two bridges on one broker:** give each its own `--mqtt-prefix` (for example `modbus_bridge_shed`). Each bridge already connects with its own MQTT client id (`<prefix>_bridge_` and 8 random characters, kept in the `--settings` folder as `mqtt-client-id`, or new at each start without it), so they no longer knock each other off the broker. With the same prefix they would still write to the same Home Assistant "Bridge problem" and "Bridge heartbeat" entities.
 
-The broker's certificate and name are always checked; there is no way to turn the check off. Left out `--mqtt-host`, the publisher asks the Home Assistant Supervisor for the broker; that only works inside the Home Assistant add-on, which comes with release 0.2.0 ([route 3](../../INSTALL.md#3-home-assistant-add-on)).
+The broker's certificate and name are always checked; there is no way to turn the check off. Left out `--mqtt-host`, the publisher asks the Home Assistant Supervisor for the broker; that only works inside the Home Assistant add-on (release 0.2.0 or later) ([route 3](../../INSTALL.md#3-home-assistant-add-on)).
 
 The device appears in Home Assistant under **Settings → Devices & services → MQTT**. Measurements (inverter, battery, meter) are enabled; settings and curves are created but disabled, and can be enabled one by one. When the publisher stops, the entities show as unavailable.
 
