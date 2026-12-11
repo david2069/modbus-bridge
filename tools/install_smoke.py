@@ -60,6 +60,13 @@ def http(base: str, path: str, token: str = "", timeout: float = 10) -> tuple[in
         return e.code, e.read().decode(errors="replace")[:500]
 
 
+def public(text: str) -> str:
+    """``text`` with the home folder shown as ``~``: summaries go into public pull requests
+    (rule 4, #74)."""
+    home = str(pathlib.Path.home())
+    return text.replace(home, "~") if home not in ("", "/") else text
+
+
 def bad_log_lines(text: str) -> list[str]:
     return [ln for ln in text.splitlines() if BAD_LOG.search(ln)]
 
@@ -142,7 +149,8 @@ def main(argv=None) -> int:
     results: list[dict] = []
 
     def check(name, ok, detail=""):
-        results.append({"check": name, "ok": bool(ok), "detail": str(detail)})
+        detail = public(str(detail))
+        results.append({"check": name, "ok": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
         return ok
 

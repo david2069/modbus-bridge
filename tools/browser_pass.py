@@ -21,6 +21,9 @@ import pathlib
 import sys
 import time
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+import install_smoke  # noqa: E402
+
 VIEWPORTS = (("desktop", 1440, 900, False), ("phone", 390, 844, True))
 TABS = ("dashboard", "points", "quirks", "ha", "logs", "settings")
 KEY = "modbus-bridge-token"  # the page's sessionStorage key (ui/index.html)
@@ -125,7 +128,8 @@ def main(argv=None) -> int:
     checks: list[dict] = []
 
     def check(name, ok, detail=""):
-        checks.append({"check": name, "ok": bool(ok), "detail": str(detail)})
+        detail = install_smoke.public(str(detail))
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
         print(("PASS " if ok else "FAIL ") + name + (f": {detail}" if detail else ""), flush=True)
 
     run(a.base, out, check, token)
