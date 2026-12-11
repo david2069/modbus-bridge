@@ -7,6 +7,13 @@ The developer changelog, with every change in detail, is
 [CHANGELOG.md](https://github.com/david2069/modbus-bridge/blob/main/CHANGELOG.md) in the
 repository.
 
+## 0.2.1 — 2026-12-11
+
+### Added
+- **An icon and a logo** in the Add-on Store and on the add-on's page, where Home Assistant
+  showed its default, and this **Changelog**. The web page's browser tab shows the same
+  green bolt.
+
 ## 0.2.0 — 2026-12-10
 
 The first release of the add-on.
