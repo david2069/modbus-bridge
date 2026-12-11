@@ -13,4 +13,6 @@ It has six tabs, each for the device chosen on the left:
 5. [Logs](tabs/logs.md): the bridge's log, the writes and the audit of your own quirks.
 6. [Settings](tabs/settings.md): Allow writes, the Modbus client, MQTT and the points that may be written.
 
+On a phone (up to 699 px wide) the tabs are in a bar at the bottom of the screen instead of the sidebar; when they don't all fit, **More** opens the rest and a link to the API docs. Settings → This browser → **Navigation** keeps the sidebar or the bottom bar whatever the width.
+
 Everything here can also be done without a browser: [Without the web page](without-web-page.md).

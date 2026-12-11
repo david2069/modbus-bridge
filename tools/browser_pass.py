@@ -29,6 +29,80 @@ TABS = ("dashboard", "points", "quirks", "ha", "logs", "settings")
 KEY = "modbus-bridge-token"  # the page's sessionStorage key (ui/index.html)
 
 
+def open_tab(pg, tab: str) -> None:
+    """Open ``tab`` as a person would: its button in the sidebar or the bottom bar, or More
+    and then the button in the sheet (#82)."""
+    shown = pg.locator(f"nav [data-tab={tab}]:visible")
+    if shown.count():
+        shown.first.click()
+        return
+    pg.locator("#more").click()
+    pg.locator(f"#more-tabs [data-tab={tab}]").click()
+
+
+def nav_state(pg) -> dict:
+    return pg.evaluate(
+        """() => {
+          const shown = (s) => { const e = document.querySelector(s);
+                                 return !!e && e.getClientRects().length > 0; };
+          return {sidebar: shown('.sidebar'), bar: shown('#bottom-nav'),
+                  slots: document.querySelectorAll('#bottom-nav button').length,
+                  more: shown('#more'),
+                  scroll: document.documentElement.scrollWidth};
+        }"""
+    )
+
+
+def check_layouts(b, url: str, token: str, check) -> None:
+    """The sidebar or the bottom bar at the widths around the switch (#82): up to 699 px
+    is a phone, as both sibling bridges; 360 px is too narrow for every tab, so More opens
+    the rest; and the Navigation setting overrides the width."""
+    for w, want_bar, want_more in (
+        (360, True, True),
+        (699, True, False),
+        (700, False, False),
+        (800, False, False),
+    ):
+        ctx = b.new_context(viewport={"width": w, "height": 800}, timezone_id="UTC")
+        if token:
+            ctx.add_init_script(f"sessionStorage.setItem({KEY!r}, {token!r})")
+        pg = ctx.new_page()
+        pg.goto(url)
+        pg.wait_for_selector("#panel > *")
+        s = nav_state(pg)
+        check(
+            f"{w} px: {'bottom bar' if want_bar else 'sidebar'}",
+            s["bar"] == want_bar and s["sidebar"] != want_bar and s["more"] == want_more,
+            json.dumps(s),
+        )
+        check(f"{w} px: no sideways scroll", s["scroll"] <= w, f"page {s['scroll']} px")
+        if want_more:
+            open_tab(pg, "settings")
+            picked = pg.evaluate(
+                "() => [document.querySelector('nav.side [data-tab=settings]')"
+                ".getAttribute('aria-selected'), document.querySelector('#more')"
+                ".classList.contains('holds-current'), document.querySelector('#more-sheet')"
+                ".classList.contains('open')]"
+            )
+            check(f"{w} px: More opens a tab and closes", picked == ["true", True, False], picked)
+        if w == 800:
+            open_tab(pg, "settings")
+            pg.locator("#nav-layout").select_option("bottom")
+            forced = nav_state(pg)["bar"]
+            pg.reload()
+            pg.wait_for_selector("#panel > *")
+            kept = nav_state(pg)["bar"]
+            open_tab(pg, "settings")
+            pg.locator("#nav-layout").select_option("auto")
+            back = nav_state(pg)
+            check(
+                "Navigation: Bottom bar only is kept, Auto goes back",
+                forced and kept and not back["bar"] and back["sidebar"],
+                f"forced {forced}, after reload {kept}, auto {back['bar']}",
+            )
+        ctx.close()
+
+
 def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
     """Open ``base`` + ``ui`` at each viewport and judge every tab; ``check(name, ok, detail)``."""
     try:
@@ -87,12 +161,12 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 continue
             time.sleep(3)  # a refresh or two
             for tab in TABS:
-                pg.locator(f"nav [data-tab={tab}]").click()
+                open_tab(pg, tab)
                 time.sleep(2.5)
                 pg.screenshot(path=str(shots / f"{name}-{tab}.png"), full_page=True)
                 state = pg.evaluate(
                     """t => ({
-                      selected: document.querySelector(`nav [data-tab=${t}]`)
+                      selected: document.querySelector(`nav.side [data-tab=${t}]`)
                         .getAttribute('aria-selected'),
                       children: document.querySelector('#panel').children.length,
                       text: document.querySelector('#panel').innerText.trim().length,
@@ -109,6 +183,8 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                     state["scroll"] <= w,
                     f"page {state['scroll']} px, screen {w} px",
                 )
+            if name == "desktop":
+                check_layouts(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")
