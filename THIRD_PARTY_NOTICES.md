@@ -79,3 +79,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Paths: `src/franklinwh_direct_connect_bridge/templates/partials/bottom-nav.html` (commit `b751689acc27d4c7a59237efdf0767e84c827e75`); `src/franklinwh_direct_connect_bridge/static/js/app.js` lines 433-523 (`barMax`, `barTabs`, `overflowTabs`, `_computeNarrow`, `setNavLayout`) and the Navigation choice in `templates/tabs/settings.html` (commit `4843cf2d3fcf707667103ac080ec91fe87594823`)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `layoutNav()` and the bottom bar and More sheet in `src/modbus_bridge/ui/index.html` (#82): the 699 px cut-off, about 64 px a slot with at least 4, More as the last slot, the sheet in 3 columns with Back under More, the API docs link in the sheet, and the three Navigation choices with their wording. Rewritten without Alpine.js or Tailwind, in this page's colours.
+
+## 11. franklinwh-direct-connect-bridge and franklinwh-modbus-bridge (the sidebar's icon rail and footer)
+
+- Repos: <https://github.com/david2069/franklinwh-direct-connect-bridge>, <https://github.com/david2069/franklinwh-modbus-bridge>
+- Paths: Direct Connect `src/franklinwh_direct_connect_bridge/templates/partials/sidebar.html` (commit `b751689acc27d4c7a59237efdf0767e84c827e75`) and `static/js/app.js` `setSidebar`, `toggleSidebar`, `initSidebar` (commit `4843cf2d3fcf707667103ac080ec91fe87594823`); FranklinWH Modbus Bridge `src/franklinwh_bridge/templates/partials/sidebar.html` footer (commit `256d8e076e921937422c8663b9f7414057f8ecab`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: the rail in `src/modbus_bridge/ui/index.html` (#84): 56 px of icons, the logo, Collapse and Expand that switch it, the tip beside the rail, kept in the browser only from 700 px wide and collapsed on a phone-sized window (Direct Connect); the footer's GitHub · Docs · Issues links with their tips and the version (FranklinWH Modbus Bridge). Rewritten without Alpine.js or Tailwind, in this page's colours.

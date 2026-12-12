@@ -23,6 +23,18 @@ def test_page_holds_no_device_data(client: TestClient) -> None:  # noqa: F811
 
 def test_page_loads_nothing_from_outside(client: TestClient) -> None:  # noqa: F811
     page = client.get("/ui").text
+    # Links a person clicks are not loads: the sidebar's GitHub, Docs and Issues (#84) open
+    # in a new window. They are the only outside addresses allowed, and only in <a>.
+    links = re.findall(
+        r"""<a href="(https://[^"]+)" target="_blank" rel="noopener noreferrer\"""", page
+    )
+    assert links == [
+        "https://github.com/david2069/modbus-bridge",
+        "https://david2069.github.io/modbus-bridge/",
+        "https://github.com/david2069/modbus-bridge/issues",
+    ]
+    for url in links:
+        page = page.replace(f'<a href="{url}" target="_blank"', "<a")
     assert not re.search(r"""(src|href)\s*=\s*["']?(https?:)?//""", page)
     assert not re.search(r"""(fetch|import)\s*\(\s*["'`](https?:)?//""", page)
     assert "@import" not in page
