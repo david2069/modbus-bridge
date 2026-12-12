@@ -108,6 +108,9 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
 
     slug = a.slug
     info = sv("get", "/info")
+    # Without it the store answers from its last scan, and a local add-on just copied in is
+    # installed under its old version (#87).
+    sv("post", "/store/reload", {}, 300)
     store = {x["slug"]: x for x in sv("get", "/store/addons")["addons"]}
     if slug not in store:
         raise SystemExit(
@@ -205,6 +208,7 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     except OSError as e:  # the add-on is not running: judged below, from its log
         health = f"{type(e).__name__}"
     save("health", health)
+    check("the add-on's version is the bridge's", *versions_match(ainfo.get("version"), health))
     if a.commit:
         notes.append(
             f"BRIDGE_REF {a.commit}; health reports version "
@@ -388,6 +392,14 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     notes.append(f"{len(starts)} container start(s) in the Supervisor's log; this run's is judged")
     notes.append(f"run started {run_start} (VM time)")
     return finish(run, slug, version, info, checks, notes)
+
+
+def versions_match(addon_version, health) -> tuple[bool, str]:
+    """The installed add-on's version against the one the bridge inside reports (#87).
+    A bridge that gave no health answer has no version: that is a FAIL, not a match."""
+    bridge = health.get("version") if isinstance(health, dict) else None
+    detail = f"add-on {addon_version}, health {bridge if bridge else 'no version'}"
+    return bool(addon_version) and addon_version == bridge, detail
 
 
 def finish(run, slug, version, info, checks, notes) -> int:

@@ -1,6 +1,6 @@
-"""Tests for tools/haos_acceptance.py's guards (#76) and the gate tools' home-path redaction
-(#74), against a fake Home Assistant websocket. Test plan: docs/test-plans/74-76-gate-tools.md.
-All values are made up."""
+"""Tests for tools/haos_acceptance.py's guards (#76), its store reload and version check (#87),
+and the gate tools' home-path redaction (#74), against a fake Home Assistant websocket. Test
+plans: docs/test-plans/74-76-gate-tools.md, 87-g1-store-reload.md. All values are made up."""
 
 import asyncio
 import contextlib
@@ -117,3 +117,29 @@ def test_summaries_show_the_home_folder_as_tilde(tmp_path, monkeypatch) -> None:
     details = [c["detail"] for c in json.loads((tmp_path / "s/summary.json").read_text())["checks"]]
     assert "~/bridge.log" in details
     assert not any(str(tmp_path) in d for d in details)
+
+
+def test_the_store_is_reloaded_before_it_is_read(tmp_path, monkeypatch) -> None:
+    """Else a local add-on just copied in is installed under its old version (#87)."""
+    calls: list = []
+    fake_ha(monkeypatch, {f"/store/addons/{SLUG}/install"}, calls)
+    monkeypatch.setattr(haos.atexit, "register", lambda fn: None)
+    with pytest.raises(SystemExit):
+        haos.main(args(tmp_path, "--limit", "1"))
+    endpoints = [c[0] for c in calls]
+    assert "/store/reload" in endpoints
+    assert endpoints.index("/store/reload") < endpoints.index("/store/addons")
+
+
+@pytest.mark.parametrize(
+    ("addon", "health", "ok", "detail"),
+    [
+        ("9.9.9", {"version": "9.9.9"}, True, "add-on 9.9.9, health 9.9.9"),
+        ("9.9.8", {"version": "9.9.9"}, False, "add-on 9.9.8, health 9.9.9"),
+        ("9.9.9", "ConnectionRefusedError", False, "add-on 9.9.9, health no version"),
+        ("9.9.9", {"status": "ok"}, False, "add-on 9.9.9, health no version"),
+        (None, {"version": None}, False, "add-on None, health no version"),
+    ],
+)
+def test_the_add_on_version_must_be_the_bridges(addon, health, ok, detail) -> None:
+    assert haos.versions_match(addon, health) == (ok, detail)
