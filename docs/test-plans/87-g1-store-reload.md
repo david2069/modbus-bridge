@@ -35,4 +35,8 @@ The repo venv. For T4: the emulator (rule 6) and the HAOS VM under its rules (CL
    | version check always passes | 4 of the 5 version cases (all but the match) |
 
 3. T4: full suite 825 passed; ruff clean, 204 files formatted; mkdocs `--strict` built.
-4. T5 (G1 on the VM): not run yet. Docker Desktop was running (2026-12-13), and the VM rules allow one VM at a time. To be run before this is merged.
+4. T5 (G1 on the VM, 2026-12-13, HAOS VM, the emulator as the device, BRIDGE_REF 90753f1):
+   - The stale case set up first: the local copy set to 0.2.9 and the store reloaded by hand, then the branch copied in as 0.3.0 with no reload. The store still listed 0.2.9.
+   - G1 then reloaded the store itself: run folder `…_local_modbus_bridge_test_0.3.0`, "the add-on's version is the bridge's: add-on 0.3.0, health 0.3.0". **51/51 passed.**
+   - "FAIL the log was captured" printed during the run is install_smoke's own check, which G1 drops (as before).
+   - Afterwards the add-on was `stopped`, boot `manual`; the VM was shut down and the emulator stopped.
