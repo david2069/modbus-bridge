@@ -36,3 +36,21 @@ Step 6, items D and E of the UI alignment.
 3. Real phones and Safari.
 
 ## Results
+
+1. `tests/test_ui_nav.py`: 6 passed (the 4 before, plus the top bar and the theme).
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | no tab title | top bar |
+   | device chip hidden with one device (as before) | top bar |
+   | Refresh does nothing | top bar |
+   | no early theme script (a picked theme lost on reload) | theme |
+   | the choice not saved | theme |
+   | no dark colours for a picked Dark | theme |
+   | Settings → System does not clear the choice | theme |
+
+3. Full suite 827 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 8be2707 against the emulator (2026-12-13): **46/46**, including the three new checks.
+5. Looked at by eye, against the emulator: at 1440 px, the title on the left and Refresh and the switch at the right; at 390 px, Refresh and the switch on the title's line, the rest wrapped below, no sideways scroll. The first version wrapped the switch onto a line of its own at 390 px; fixed in 8be2707.
+6. G1 (the VM) not run: this changes the page only, not the add-on, packaging or what Home Assistant receives. It runs in the next release's gate.
