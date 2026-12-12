@@ -111,6 +111,9 @@
                       color: var(--muted); border-radius: 6px; }
   .topbar .icon-btn:hover { background: var(--panel-2); color: var(--fg); }
   .topbar .icon-btn svg { width: 16px; height: 16px; }
+  .topbar .tools { display: flex; gap: 4px; align-items: center; }
+  /* A phone: Refresh and the switch on the title's line, not wrapped below the rest. */
+  @media (max-width: 699px) { .topbar .tools { order: -1; margin-left: auto; } .topbar h1 { order: -2; } }
   main { padding: 16px 20px; max-width: 1500px; }
   /* Phones: a bottom tab bar instead of the sidebar (#82), after
      franklinwh-direct-connect-bridge b751689 templates/partials/bottom-nav.html (MIT). The
@@ -370,9 +373,11 @@
     <button id="sources" type="button" aria-pressed="false" title="Show each value's source point">SunSpec</button>
     <select id="device-select" class="hidden" aria-label="Device"></select>
     <span class="fetched" id="fetched"></span>
+    <button id="forget" class="hidden" type="button">Forget token</button>
+  </div>
+  <div class="tools">
     <button id="refresh" class="icon-btn" type="button" title="Refresh now" aria-label="Refresh now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M20 9A8 8 0 006 5.3L4 7m16 10l-2 1.7A8 8 0 014 15"/></svg></button>
     <button id="theme" class="icon-btn" type="button"></button>
-    <button id="forget" class="hidden" type="button">Forget token</button>
   </div>
 </header>
 <main>
