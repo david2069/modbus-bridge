@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
-ARG BRIDGE_REF=v0.2.1
+ARG BRIDGE_REF=v0.3.0
 ARG REPO=https://github.com/david2069/modbus-bridge
 RUN apk add --no-cache --virtual .build-deps git build-base linux-headers \
     && pip install "modbus-bridge @ git+${REPO}.git@${BRIDGE_REF}" \
