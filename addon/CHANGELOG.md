@@ -7,6 +7,17 @@ The developer changelog, with every change in detail, is
 [CHANGELOG.md](https://github.com/david2069/modbus-bridge/blob/main/CHANGELOG.md) in the
 repository.
 
+## 0.3.0 — 2026-12-12
+
+### Added
+- **The sidebar folds to icons:** **Collapse** at its foot (or the logo) leaves a narrow strip;
+  hover an icon for its name. Its foot shows the version and links to the docs and to
+  **Issues**, where problems with this add-on are reported.
+
+### Changed
+- **On a phone** the tabs are in a bar at the bottom of the screen, with **More** for those
+  that don't fit. Settings → This browser → **Navigation** keeps the sidebar or the bar.
+
 ## 0.2.1 — 2026-12-11
 
 ### Added

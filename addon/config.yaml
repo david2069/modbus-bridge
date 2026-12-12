@@ -1,7 +1,7 @@
 # Home Assistant add-on manifest (#60), after franklinwh-modbus-bridge's addon/config.yaml.
 name: Modbus Connection Bridge
 # The release this add-on installs: addon/Dockerfile's BRIDGE_REF is "v" + this.
-version: "0.2.1"
+version: "0.3.0"
 # DO NOT RENAME. The slug is the add-on's identity to the Supervisor: change it and Home
 # Assistant treats this as a different add-on and loses its configuration (owner's
 # choice, 2026-12-10).
