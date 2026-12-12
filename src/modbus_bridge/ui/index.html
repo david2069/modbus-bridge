@@ -23,8 +23,16 @@
     --solar: #d97706; --draw: #ea580c; --export: #059669; --ring: #06b6d4;
     --ok: #059669; --cyan: #0891b2; --faint: #94a3b8; --stale-note: #dc2626;
   }
+  /* Dark: picked in this browser (data-theme, #90), or the system's setting until one is. */
+  :root[data-theme="dark"] {
+    --bg: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --line: rgba(255,255,255,0.08); --panel: #1e293b;
+    --panel-2: #334155; --live: #10b981; --warn: #f59e0b; --bad: #ef4444; --accent: #06b6d4;
+    --accent-soft: rgba(6,182,212,0.15); --missing: #fdba74;
+    --solar: #f59e0b; --draw: #f97316; --export: #10b981; --ring: #22d3ee;
+    --ok: #10b981; --cyan: #22d3ee; --faint: #475569; --stale-note: #f87171;
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #0f172a; --fg: #f8fafc; --muted: #94a3b8; --line: rgba(255,255,255,0.08); --panel: #1e293b;
       --panel-2: #334155; --live: #10b981; --warn: #f59e0b; --bad: #ef4444; --accent: #06b6d4;
       --accent-soft: rgba(6,182,212,0.15); --missing: #fdba74;
@@ -32,6 +40,7 @@
       --ok: #10b981; --cyan: #22d3ee; --faint: #475569; --stale-note: #f87171;
     }
   }
+  :root[data-theme="light"] { color-scheme: light; } :root[data-theme="dark"] { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg);
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -93,7 +102,15 @@
                 text-transform: none; letter-spacing: 0; }
   .devbar.is-stale .v, .devbar.is-stale .pill { opacity: .5; filter: grayscale(1); }
   header .fetched { color: var(--muted); font-size: 13px; }
-  .topbar .right { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+  .topbar .right { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; align-items: center; min-width: 0; }
+  /* The tab's title, Refresh and the theme switch (#90), after franklinwh-direct-connect-bridge
+     61af296 templates/partials/topbar.html (MIT). */
+  .topbar h1 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase;
+               letter-spacing: .06em; white-space: nowrap; }
+  .topbar .icon-btn { display: inline-grid; place-items: center; padding: 5px; border: 0; background: none;
+                      color: var(--muted); border-radius: 6px; }
+  .topbar .icon-btn:hover { background: var(--panel-2); color: var(--fg); }
+  .topbar .icon-btn svg { width: 16px; height: 16px; }
   main { padding: 16px 20px; max-width: 1500px; }
   /* Phones: a bottom tab bar instead of the sidebar (#82), after
      franklinwh-direct-connect-bridge b751689 templates/partials/bottom-nav.html (MIT). The
@@ -311,6 +328,10 @@
   .wrap th.key { z-index: 2; }
   .hidden { display: none !important; }
 </style>
+<script>
+  try { const t = localStorage.getItem("modbus-bridge-theme");
+        if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* system's */ }
+</script>
 </head>
 <body>
 <div class="shell">
@@ -342,12 +363,15 @@
 </aside>
 <div>
 <header class="topbar">
+  <h1 id="tab-title">Dashboard</h1>
   <div class="dots" id="dots"></div>
   <span class="conn" id="conn"></span>
   <div class="right">
     <button id="sources" type="button" aria-pressed="false" title="Show each value's source point">SunSpec</button>
     <select id="device-select" class="hidden" aria-label="Device"></select>
     <span class="fetched" id="fetched"></span>
+    <button id="refresh" class="icon-btn" type="button" title="Refresh now" aria-label="Refresh now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M20 9A8 8 0 006 5.3L4 7m16 10l-2 1.7A8 8 0 014 15"/></svg></button>
+    <button id="theme" class="icon-btn" type="button"></button>
     <button id="forget" class="hidden" type="button">Forget token</button>
   </div>
 </header>
@@ -1004,11 +1028,7 @@ function attachChart() {
   if (!historyEl || !historyEl.isConnected || typeof Chart === "undefined") return;
   if (!chart) { chart = makeChart($("power-chart")); updateCharts(); } else chart.resize();
 }
-try {
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (chart) { chart.destroy(); chart = null; attachChart(); }
-  });
-} catch (e) { /* no theme events */ }
+function redrawChart() { if (chart) { chart.destroy(); chart = null; attachChart(); } }
 
 /* topbar.html: the icons, drawn with FranklinWH Modbus Bridge's SVG paths. */
 const ICON = {
@@ -1086,7 +1106,7 @@ function renderConn(ok) {
 /** The device bar: which device, where, its SoC, and its grid mode and inverter state. */
 function renderDevices() {
   const sel = $("device-select");
-  sel.classList.toggle("hidden", devices.length < 2);
+  sel.classList.toggle("hidden", !devices.length);  // shown with one device too (#90)
   sel.replaceChildren(...devices.map((d) => el("option", { value: d.id }, `${d.id} (${stateOf(d)[0]})`)));
   if (selected) sel.value = selected;
   const d = devices.find((x) => x.id === selected);
@@ -1753,6 +1773,7 @@ function isNarrow() {
 
 function markTabs() {
   for (const b of document.querySelectorAll("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  $("tab-title").textContent = document.querySelector(`nav.side [data-tab="${tab}"] .label`).textContent;
   const more = $("more");
   if (more) more.classList.toggle("holds-current", !!$("more-tabs").querySelector(`[data-tab="${tab}"]`));
 }
@@ -1788,16 +1809,56 @@ function setNavLayout(v) {
   layoutNav();
 }
 
+// The theme (#90). As franklinwh-direct-connect-bridge 61af296 static/js/app.js setTheme and
+// toggleTheme (MIT), with one difference: until a theme is picked the page follows the
+// system's setting, as it did before, and Settings can go back to that.
+const THEME_KEY = "modbus-bridge-theme";
+const THEMES = { system: "System", dark: "Dark", light: "Light" };
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+const SUN = '<circle cx="12" cy="12" r="5"/><path d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>';
+const MOON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+
+function themeChoice() { const t = document.documentElement.dataset.theme; return t in THEMES ? t : "system"; }
+function themeNow() { const t = themeChoice(); return t === "system" ? (darkQuery.matches ? "dark" : "light") : t; }
+
+function drawThemeButton() {
+  const to = themeNow() === "dark" ? "light" : "dark";
+  const b = $("theme");
+  b.title = `Switch to ${to} mode`; b.setAttribute("aria-label", b.title);
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${to === "light" ? SUN : MOON}</svg>`;
+}
+
+function setTheme(v) {
+  if (v === "dark" || v === "light") document.documentElement.dataset.theme = v;
+  else delete document.documentElement.dataset.theme;
+  try { if (v === "dark" || v === "light") localStorage.setItem(THEME_KEY, v); else localStorage.removeItem(THEME_KEY); }
+  catch (e) { /* this page view only */ }
+  drawThemeButton(); redrawChart();
+  const pick = $("theme-pick"); if (pick) pick.value = themeChoice();
+}
+
+$("theme").addEventListener("click", () => setTheme(themeNow() === "dark" ? "light" : "dark"));
+try { darkQuery.addEventListener("change", () => { drawThemeButton(); if (themeChoice() === "system") redrawChart(); }); }
+catch (e) { /* no theme events */ }
+drawThemeButton();
+
 function renderNavLayout() {
   const pick = el("select", { id: "nav-layout", "aria-label": "Navigation" },
     ...Object.entries(NAV_LAYOUTS).map(([k, label]) => el("option", { value: k }, label)));
   pick.value = navLayout;
   pick.addEventListener("change", () => setNavLayout(pick.value));
+  const theme = el("select", { id: "theme-pick", "aria-label": "Theme" },
+    ...Object.entries(THEMES).map(([k, label]) => el("option", { value: k }, label)));
+  theme.value = themeChoice();
+  theme.addEventListener("change", () => setTheme(theme.value));
   return [
     el("h3", null, "This browser"),
     el("div", { class: "setting" }, el("label", { for: "nav-layout" }, "Navigation"), pick),
     el("p", { class: "small" }, "Auto shows the bottom bar on phones and the sidebar on wider screens. "
       + "Kept in this browser only."),
+    el("div", { class: "setting" }, el("label", { for: "theme-pick" }, "Theme"), theme),
+    el("p", { class: "small" }, "System follows this device's light or dark setting. The switch in the top bar "
+      + "picks Dark or Light. Kept in this browser only."),
   ];
 }
 
@@ -1833,7 +1894,7 @@ function render() {
   markTabs();
   $("filter-row").classList.toggle("hidden", tab !== "points");
   // Do not redraw under someone typing a reason: it would take the cursor away.
-  if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason", "nav-layout"].includes(document.activeElement.id)) return;
+  if (tab === "settings" && document.activeElement && ["allow-writes-reason", "pause-until", "client-reason", "nav-layout", "theme-pick"].includes(document.activeElement.id)) return;
   // The Logs tab stays in place, so the search box keeps its cursor while lines come in.
   if (tab === "logs" && logsEl && logsEl.parentNode === $("panel")) { drawLogs(); return; }
   if (tab === "ha" && haEl && haEl.parentNode === $("panel")) { drawHa(); return; }
@@ -1935,6 +1996,7 @@ $("token-form").addEventListener("submit", (e) => {
   if (value) signIn(value);
 });
 $("forget").addEventListener("click", () => { signOut(); signIn(null); });
+$("refresh").addEventListener("click", () => refresh());  // now, and the interval starts again (#90)
 $("device-select").addEventListener("change", (e) => {
   if (e.target.value !== selected) group = "all";
   selected = e.target.value; detail = points = info = quirks = audit = settings = client = null; reasonText = clientReason = ""; refresh();

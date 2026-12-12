@@ -1,5 +1,5 @@
-"""The sidebar or the bottom bar (#82) and the sidebar's icon rail (#84), in a real
-browser against the app in this process.
+"""The sidebar or the bottom bar (#82), the sidebar's icon rail (#84), and the top bar and
+theme (#90), in a real browser against the app in this process.
 
 Uses tools/browser_pass.py's own checks, so the release gate and this test judge the page
 the same way. Needs Playwright and Google Chrome; skipped without them (CI has neither, the
@@ -76,6 +76,22 @@ def test_the_sidebar_collapses_and_its_footer_links(browser) -> None:
     )
     assert [c["check"] for c in checks if not c["ok"]] == [], checks
     assert len(checks) == 2
+
+
+def test_the_top_bar_names_the_tab_shows_the_device_and_refreshes(browser) -> None:
+    checks = run_checks(
+        browser, lambda b, check: browser_pass.check_topbar(b, f"{ORIGIN}/ui", TOKEN, check)
+    )
+    assert [c["check"] for c in checks if not c["ok"]] == [], checks
+    assert len(checks) == 2
+
+
+def test_the_theme_follows_the_system_until_picked(browser) -> None:
+    checks = run_checks(
+        browser, lambda b, check: browser_pass.check_theme(b, f"{ORIGIN}/ui", TOKEN, check)
+    )
+    assert [c["check"] for c in checks if not c["ok"]] == [], checks
+    assert len(checks) == 1
 
 
 @pytest.mark.parametrize(("width", "via_more"), [(390, False), (360, True)])
