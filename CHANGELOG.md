@@ -8,10 +8,12 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Added
 
+- A link can open a tab, or one part of Settings: `/ui#settings/mqtt`, `/ui#logs` (#92).
 - The web page's top bar names the open tab, and has **Refresh** (fetch now, instead of waiting for the device's interval) and a switch between dark and light. Until you use the switch, the page follows your device's light or dark setting, as before. Settings → This browser → **Theme** goes back to that (**System**). The choice is kept in the browser (#90).
 
 ### Changed
 
+- The Settings tab is in sub-tabs instead of one long page: **Writes**, **Modbus client**, **MQTT**, **Write list** and **This browser**. The browser remembers the one you had open. Nothing in them has changed (#92).
 - The device list in the top bar is shown when there is only one device too, so you can see which device the page is showing and its state (#90).
 
 ## [0.3.0] - 2026-12-12

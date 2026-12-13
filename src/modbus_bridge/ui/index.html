@@ -1716,8 +1716,38 @@ function renderClient() {
   return out;
 }
 
+// Settings' sub-tabs (#92), drawn as the Logs tab's, after franklinwh-direct-connect-bridge
+// 61af296 static/js/app.js settingsSub (MIT): the open one is kept in this browser.
+const SETTINGS_SECTIONS = [["writes", "Writes"], ["client", "Modbus client"], ["mqtt", "MQTT"],
+                           ["writable", "Write list"], ["browser", "This browser"]];
+const SETTINGS_SECTION_KEY = "modbus-bridge-settings-section";
+let settingsSection = "writes";
+try { settingsSection = localStorage.getItem(SETTINGS_SECTION_KEY) || "writes"; } catch (e) { /* default */ }
+if (!SETTINGS_SECTIONS.some(([k]) => k === settingsSection)) settingsSection = "writes";
+
+function setSettingsSection(k) {
+  if (!SETTINGS_SECTIONS.some(([x]) => x === k)) return false;
+  settingsSection = k;
+  try { localStorage.setItem(SETTINGS_SECTION_KEY, k); } catch (e) { /* this page view only */ }
+  return true;
+}
+
+function settingsTabs() {
+  return el("div", { class: "subtabs", role: "tablist" }, SETTINGS_SECTIONS.map(([k, label]) => {
+    const b = el("button", { type: "button", role: "tab", "data-section": k, "aria-selected": String(k === settingsSection) }, label);
+    b.addEventListener("click", () => { setSettingsSection(k); render(); });
+    return b;
+  }));
+}
+
 function renderSettings() {
-  if (!settings) return [el("p", { class: "small" }, "Loading…"), ...renderNavLayout()];
+  const tabs = settingsTabs();
+  // This browser's choices need nothing from the bridge.
+  if (settingsSection === "browser") return [tabs, ...renderNavLayout()];
+  if (!settings) return [tabs, el("p", { class: "small" }, "Loading…")];
+  if (settingsSection === "client") return [tabs, ...renderClient()];
+  if (settingsSection === "mqtt") return [tabs, ...renderMqtt()];
+  if (settingsSection === "writable") return [tabs, ...renderWritable()];
   const box = el("input", { type: "checkbox", id: "allow-writes", disabled: !settings.can_change || saving });
   box.checked = settings.allow_writes;
   const reason = el("input", { type: "text", id: "allow-writes-reason", placeholder: "Reason (kept in the control log)",
@@ -1745,18 +1775,17 @@ function renderSettings() {
   } else {
     out.push(el("p", { class: "small" }, "Saved here, this takes precedence over --allow-writes. Every change and every write is logged."));
   }
-  out.push(...renderClient());
-  out.push(...renderMqtt());
-  out.push(el("h3", null, "Points that may be written"));
-  out.push(table(["Point", "Label", "Value", "Allowed", "On this device"],
+  return [tabs, ...out];
+}
+
+function renderWritable() {
+  return [el("h3", null, "Points that may be written"), table(["Point", "Label", "Value", "Allowed", "On this device"],
     settings.writable.map((w) => el("tr", null,
       el("td", { class: "mono" }, w.key), el("td", null, w.label || ""),
       el("td", { class: "num" }, w.value === undefined || w.value === null ? "—"
         : typeof w.value === "object" ? (w.value.name || w.value.value) : `${w.value}${w.units ? " " + w.units : ""}`),
       el("td", { class: "small" }, w.options ? w.options.join(", ") : rangeText(w.min, w.max)),
-      el("td", null, w.on_device ? "yes" : "no")))));
-  out.push(...renderNavLayout());
-  return out;
+      el("td", null, w.on_device ? "yes" : "no"))))];
 }
 
 // Sidebar or bottom bar (#82). As franklinwh-direct-connect-bridge 4843cf2
@@ -2020,6 +2049,18 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   tab = b.dataset.tab; moreOpen = false; layoutNav(); render(); refresh();
 });
+// A link to a tab or a Settings sub-tab: #settings/mqtt, #logs (#92). As
+// franklinwh-direct-connect-bridge 61af296 static/js/app.js openFromHash (MIT): read once, then
+// cleared, so the address does not keep sending you back there.
+function openFromHash() {
+  const [t, view] = decodeURIComponent((location.hash || "").slice(1)).split("/");
+  if (!t || ![...document.querySelectorAll("nav.side [data-tab]")].some((b) => b.dataset.tab === t)) return false;
+  tab = t;
+  if (t === "settings" && view) setSettingsSection(view);
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* sandboxed */ }
+  return true;
+}
+window.addEventListener("hashchange", () => { if (openFromHash()) { moreOpen = false; layoutNav(); render(); refresh(); } });
 $("more-back").addEventListener("click", () => { moreOpen = false; layoutNav(); });
 $("more-sheet").addEventListener("click", (e) => { if (e.target.id === "more-sheet") { moreOpen = false; layoutNav(); } });
 narrowQuery.addEventListener("change", (e) => { if (e.matches && navLayout === "auto") setRail(true); layoutNav(); });
@@ -2042,6 +2083,7 @@ fetch(API + "/health", { cache: "no-store" }).then((r) => r.ok ? r.json() : Prom
 // The bar's slots follow the width (rotating a phone gives more); innerWidth does not
 // change when the address bar hides on scroll, so this does not redraw then.
 window.addEventListener("resize", () => { if (window.innerWidth !== navWidth) layoutNav(); });
+openFromHash();
 layoutNav();
 // With Security off the API answers without a token; with it on, a 401 shows the form.
 signIn(store("get"));
