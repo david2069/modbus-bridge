@@ -338,6 +338,66 @@ def check_confirm(b, url: str, token: str, check) -> None:
     )
 
 
+NAV_HELP = "Auto shows the bottom bar on phones and the sidebar on wider screens."
+
+
+def check_help(b, url: str, token: str, check) -> None:
+    """The (?) tips (#98), on Settings → This browser (read only): hover on a desktop, a
+    click keeps it, a click outside closes it, it stays open over a redraw; a tap on a
+    phone, inside the screen, and Escape closes it."""
+
+    def shown(pg) -> bool:
+        return pg.locator("[data-help=nav-layout] .help-pop").is_visible()
+
+    seen = {}
+    ctx, pg = _page(b, url, token)
+    open_settings(pg, "browser")
+    tip = pg.locator("[data-help=nav-layout] .help-tip")
+    seen["text in view before"] = pg.locator(f"#panel :text('{NAV_HELP}')").is_visible()
+    tip.hover()
+    seen["hover"] = shown(pg) and NAV_HELP in pg.text_content("[data-help=nav-layout] .help-pop")
+    pg.mouse.move(5, 890)
+    seen["away"] = shown(pg)
+    tip.click()
+    pg.mouse.move(5, 890)
+    seen["clicked, away"] = shown(pg)
+    # A refresh as the timer starts it: clicking Refresh would be a click outside.
+    pg.evaluate(
+        "() => { window._n = 0; new MutationObserver(() => window._n++)"
+        ".observe(document.querySelector('#panel'), {childList: true}); }"
+    )
+    pg.evaluate("refresh()")
+    pg.wait_for_function("window._n > 0")
+    seen["after a redraw"] = shown(pg)
+    pg.mouse.click(700, 890)
+    seen["click outside"] = shown(pg)
+    ctx.close()
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                        timezone_id="UTC")  # fmt: skip
+    if token:
+        ctx.add_init_script(f"sessionStorage.setItem({KEY!r}, {token!r})")
+    pg = ctx.new_page()
+    pg.goto(url + "#settings/browser")
+    pg.wait_for_selector("[data-help=nav-layout] .help-tip")
+    tip = pg.locator("[data-help=nav-layout] .help-tip")
+    tip.tap()
+    box = pg.locator("[data-help=nav-layout] .help-pop").bounding_box()
+    seen["tap"] = shown(pg)
+    seen["inside the screen"] = bool(box) and box["x"] >= 0 and box["x"] + box["width"] <= 390
+    tip.tap()
+    seen["second tap"] = shown(pg)
+    tip.tap()
+    pg.keyboard.press("Escape")
+    seen["Escape"] = shown(pg)
+    ctx.close()
+    want = {"text in view before": False, "hover": True, "away": False, "clicked, away": True,
+            "after a redraw": True, "click outside": False, "tap": True, "inside the screen": True,
+            "second tap": False, "Escape": False}  # fmt: skip
+    check(
+        "help tips: hover, click, tap, Escape, kept over a redraw", seen == want, json.dumps(seen)
+    )
+
+
 def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
     """Open ``base`` + ``ui`` at each viewport and judge every tab; ``check(name, ok, detail)``."""
     try:
@@ -425,6 +485,7 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 check_theme(b, url, token, check)
                 check_settings(b, url, token, check)
                 check_confirm(b, url, token, check)
+                check_help(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")

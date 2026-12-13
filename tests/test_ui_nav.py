@@ -1,5 +1,6 @@
 """The sidebar or the bottom bar (#82), the sidebar's icon rail (#84), and the top bar and
-theme (#90) and Settings' sub-tabs (#92), in a real browser against the app in this process.
+theme (#90), Settings' sub-tabs (#92) and the (?) tips (#98), in a real browser against
+the app in this process.
 
 Uses tools/browser_pass.py's own checks, so the release gate and this test judge the page
 the same way. Needs Playwright and Google Chrome; skipped without them (CI has neither, the
@@ -97,6 +98,14 @@ def test_the_theme_follows_the_system_until_picked(browser) -> None:
 def test_settings_has_sub_tabs_kept_and_linked(browser) -> None:
     checks = run_checks(
         browser, lambda b, check: browser_pass.check_settings(b, f"{ORIGIN}/ui", TOKEN, check)
+    )
+    assert [c["check"] for c in checks if not c["ok"]] == [], checks
+    assert len(checks) == 1
+
+
+def test_help_tips_open_and_close(browser) -> None:
+    checks = run_checks(
+        browser, lambda b, check: browser_pass.check_help(b, f"{ORIGIN}/ui", TOKEN, check)
     )
     assert [c["check"] for c in checks if not c["ok"]] == [], checks
     assert len(checks) == 1

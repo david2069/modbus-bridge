@@ -330,6 +330,19 @@
                                box-shadow: inset -1px 0 0 var(--line); }
   .wrap th.key { z-index: 2; }
   .hidden { display: none !important; }
+  /* (?) help (#98), after franklinwh-direct-connect-bridge 61af296 templates/partials/help.html and
+     static/css/design-system.css .help (MIT). On a phone the tip is a strip above the bottom bar. */
+  .help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 6px; }
+  .help-tip { width: 18px; height: 18px; padding: 0; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 1;
+              display: inline-grid; place-items: center; border: 1px solid var(--line); color: var(--muted); background: none; }
+  .help-tip:hover, .help-tip[aria-expanded="true"] { color: var(--fg); border-color: var(--muted); }
+  .help-pop { position: absolute; top: 24px; left: 0; z-index: 30; width: min(18rem, 80vw); padding: 8px 10px;
+              border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+              font-size: 12px; font-weight: 400; line-height: 1.45; white-space: normal; text-transform: none;
+              letter-spacing: 0; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  .help-pop[hidden] { display: none; }
+  body.narrow .help-pop { position: fixed; top: auto; left: 12px; right: 12px; width: auto;
+                          bottom: calc(76px + env(safe-area-inset-bottom)); }
   /* Messages in the corner and the confirm dialog (#96), after franklinwh-direct-connect-bridge
      61af296 static/js/app.js toast and confirmDialog, templates/index.html (MIT). */
   .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column;
@@ -1694,7 +1707,7 @@ function renderMqtt() {
       el("td", { class: "mono" }, d.base ? d.base + "/…" : "—"), el("td", null, ago(d.connected_since)),
       el("td", { class: "num" }, d.messages), el("td", null, ago(d.last_publish)), el("td", { class: "num" }, d.reconnects),
       el("td", { class: "small" }, d.last_error ? `${d.last_error} (${ago(d.last_error_at)})` : "—")))));
-  out.push(el("p", { class: "small" }, "Set with the --mqtt options when the bridge starts; changing them here comes later."));
+  out[0].append(help("mqtt", "Set with the --mqtt options when the bridge starts; changing them here comes later."));
   return out;
 }
 
@@ -1743,7 +1756,10 @@ function renderClient() {
   why.addEventListener("input", () => { clientReason = why.value; });
   const paused = client.state === "paused";
   const out = [
-    el("h3", null, "Modbus client"),
+    el("h3", null, "Modbus client", help("client", "A Modbus device such as the FranklinWH aGate may take only one client. "
+      + "Before another program connects to it, pause the bridge's connection instead of stopping the bridge. While paused, "
+      + "nothing is read or written, and the points show as unavailable in the API and in Home Assistant. Devices at the same "
+      + "address and port pause with it. Restart closes the connection and checks the device again; it is refused while paused.")),
     el("p", null, el("span", { class: "state " + (paused ? "paused" : "live") },
       paused ? pausedText(client) : "on"),
       paused && client.by ? el("span", { class: "small" }, ` — by ${client.by} at ${new Date(client.since).toLocaleString()}`) : null),
@@ -1813,14 +1829,12 @@ function renderSettings() {
     saving = false; render();
   });
   const out = [
-    el("div", { class: "setting" }, box, el("label", { for: "allow-writes" }, "Allow writes"), reason),
+    el("div", { class: "setting" }, box, el("label", { for: "allow-writes" }, "Allow writes"),
+      settings.can_change ? help("allow-writes", "Saved here, this takes precedence over --allow-writes. Every change and every write is logged.") : null,
+      reason),
     el("p", { class: "small" }, "Now " + settings.source + "."),
   ];
-  if (!settings.can_change) {
-    out.push(el("p", { class: "note" }, "To change this here, start the bridge with --settings DIR."));
-  } else {
-    out.push(el("p", { class: "small" }, "Saved here, this takes precedence over --allow-writes. Every change and every write is logged."));
-  }
+  if (!settings.can_change) out.push(el("p", { class: "note" }, "To change this here, start the bridge with --settings DIR."));
   return [tabs, ...out];
 }
 
@@ -1933,12 +1947,11 @@ function renderNavLayout() {
   theme.addEventListener("change", () => setTheme(theme.value));
   return [
     el("h3", null, "This browser"),
-    el("div", { class: "setting" }, el("label", { for: "nav-layout" }, "Navigation"), pick),
-    el("p", { class: "small" }, "Auto shows the bottom bar on phones and the sidebar on wider screens. "
-      + "Kept in this browser only."),
-    el("div", { class: "setting" }, el("label", { for: "theme-pick" }, "Theme"), theme),
-    el("p", { class: "small" }, "System follows this device's light or dark setting. The switch in the top bar "
-      + "picks Dark or Light. Kept in this browser only."),
+    el("div", { class: "setting" }, el("label", { for: "nav-layout" }, "Navigation"),
+      help("nav-layout", "Auto shows the bottom bar on phones and the sidebar on wider screens. Kept in this browser only."), pick),
+    el("div", { class: "setting" }, el("label", { for: "theme-pick" }, "Theme"),
+      help("theme", "System follows this device's light or dark setting. The switch in the top bar picks Dark or Light. "
+        + "Kept in this browser only."), theme),
   ];
 }
 
@@ -2020,6 +2033,38 @@ $("confirm-ok").addEventListener("click", () => closeConfirm(true));
 $("confirm-cancel").addEventListener("click", () => closeConfirm(false));
 $("confirm").addEventListener("click", (e) => { if (e.target.id === "confirm") closeConfirm(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && confirmResolve) closeConfirm(false); });
+
+// (?) help (#98). As franklinwh-direct-connect-bridge 61af296 partials/help.html (MIT): hover
+// opens it where there is a mouse, a click while hovering keeps it open, a tap toggles it on a
+// phone, and a click outside (or Escape) closes it. The Settings tab redraws at every refresh,
+// so which tip is open is kept here and an open one is drawn open again.
+let openHelp = null, hoverHelp = null;
+const canHover = matchMedia("(hover: hover)");
+function help(id, text) {
+  const pop = el("span", { class: "help-pop", id: "help-" + id, role: "tooltip" }, text);
+  const btn = el("button", { type: "button", class: "help-tip", "aria-label": "More about this",
+                             "aria-controls": "help-" + id }, "?");
+  const wrap = el("span", { class: "help", "data-help": id }, btn, pop);
+  wrap.addEventListener("mouseenter", () => { if (canHover.matches) { hoverHelp = id; showHelp(id); } });
+  wrap.addEventListener("mouseleave", () => { if (hoverHelp === id) { hoverHelp = null; showHelp(null); } });
+  btn.addEventListener("click", () => {
+    if (hoverHelp === id) { hoverHelp = null; return; }  // opened by hover: the click keeps it open
+    showHelp(openHelp === id ? null : id);
+  });
+  pop.hidden = openHelp !== id;
+  btn.setAttribute("aria-expanded", String(openHelp === id));
+  return wrap;
+}
+function showHelp(id) {
+  openHelp = id;
+  for (const w of document.querySelectorAll(".help")) {
+    const on = w.dataset.help === id;
+    w.querySelector(".help-pop").hidden = !on;
+    w.querySelector(".help-tip").setAttribute("aria-expanded", String(on));
+  }
+}
+document.addEventListener("click", (e) => { if (openHelp && !e.target.closest(".help")) { hoverHelp = null; showHelp(null); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openHelp) { hoverHelp = null; showHelp(null); } });
 
 function fail(message) {
   const box = $("error");

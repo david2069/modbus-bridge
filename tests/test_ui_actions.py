@@ -156,3 +156,31 @@ def test_the_gate_check_is_safe_and_passes(ui) -> None:
     )
     assert [ok for _, ok, _ in checks] == [True], checks
     assert services["unit1"].pause is None
+
+
+def test_each_moved_explanation_is_in_its_tip(ui) -> None:
+    """#98: the lines that were always shown are in the (?) tips, word for word."""
+    pg, _sent, _services, _client = ui
+    tips = {}
+    for section in ("writes", "client", "browser"):
+        browser_pass.open_settings(pg, section)
+        pg.wait_for_selector("#panel .help")
+        for w in pg.locator("#panel .help").all():
+            tips[w.get_attribute("data-help")] = w.locator(".help-pop").text_content()
+    assert tips["allow-writes"] == (
+        "Saved here, this takes precedence over --allow-writes. Every change and every write "
+        "is logged."
+    )
+    assert tips["nav-layout"] == (
+        "Auto shows the bottom bar on phones and the sidebar on wider screens. "
+        "Kept in this browser only."
+    )
+    assert tips["theme"] == (
+        "System follows this device's light or dark setting. The switch in the top bar picks "
+        "Dark or Light. Kept in this browser only."
+    )
+    assert "only one client" in tips["client"]
+    assert "unavailable in the API and in Home Assistant" in tips["client"]
+    # The status line stays in view.
+    browser_pass.open_settings(pg, "writes")
+    assert pg.locator("#panel p.small:has-text('Now ')").is_visible()
