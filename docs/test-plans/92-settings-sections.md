@@ -33,3 +33,19 @@ Step 6, item F of the UI alignment.
 3. This browser while the bridge's settings are still loading: the code draws it without them (it needs nothing from the bridge), but no test holds the settings back to show it.
 
 ## Results
+
+1. `tests/test_ui_nav.py`: 7 passed (the 6 before, plus Settings).
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | sub-tab not kept | Settings |
+   | MQTT sub-tab shows Writes | Settings |
+   | Writes shows everything (as before) | Settings |
+   | no link on load | Settings |
+   | no link in an open page | Settings |
+   | fragment not cleared | Settings |
+
+3. Full suite 828 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 70cb5c0 against the emulator (2026-12-13): **47/47**.
+5. G1 (the VM) not run: the page only; it runs in the next release's gate. A link through Home Assistant's ingress (the page in Home Assistant's frame) is not checked here.
