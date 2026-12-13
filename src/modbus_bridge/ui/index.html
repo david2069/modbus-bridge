@@ -330,6 +330,26 @@
                                box-shadow: inset -1px 0 0 var(--line); }
   .wrap th.key { z-index: 2; }
   .hidden { display: none !important; }
+  /* Messages in the corner and the confirm dialog (#96), after franklinwh-direct-connect-bridge
+     61af296 static/js/app.js toast and confirmDialog, templates/index.html (MIT). */
+  .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; flex-direction: column;
+            gap: 8px; width: min(380px, calc(100vw - 32px)); }
+  body.narrow .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .toast { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+           background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ok);
+           box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+  .toast.error { border-left-color: var(--bad); }
+  .toast .msg { flex: 1; overflow-wrap: anywhere; }
+  .toast .close { border: 0; background: none; color: var(--muted); padding: 0 2px; font-size: 16px; line-height: 1; }
+  .confirm { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+             background: rgba(0,0,0,.5); }
+  .confirm .box { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line);
+                  border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  .confirm h2 { margin: 0; padding: 14px 18px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  .confirm p { margin: 0; padding: 14px 18px; white-space: pre-line; color: var(--muted); }
+  .confirm .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
+  .confirm #confirm-ok { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .confirm #confirm-ok.danger { background: var(--bad); border-color: var(--bad); }
 </style>
 <script>
   try { const t = localStorage.getItem("modbus-bridge-theme");
@@ -408,6 +428,14 @@
     <div class="grid">
       <button type="button" class="back" id="more-back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 19l-7-7 7-7"/></svg>Back</button>
     </div>
+  </div>
+</div>
+<div class="toasts" id="toasts"></div>
+<div class="confirm hidden" id="confirm">
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-msg"></p>
+    <div class="actions"><button type="button" id="confirm-cancel">Cancel</button><button type="button" id="confirm-ok">OK</button></div>
   </div>
 </div>
 <script src="ui/chart.js"></script>
@@ -1460,7 +1488,7 @@ async function exportControlLog(format) {
     const a = el("a", { href: URL.createObjectURL(await res.blob()),
                         download: `modbus_bridge_control_log_${selected}.${format}` });
     document.body.append(a); a.click(); a.remove();
-  } catch (e) { fail("Control log export failed: " + e.message); }
+  } catch (e) { toast("Control log export failed: " + e.message, "error"); }
 }
 
 async function exportLogs(format) {
@@ -1472,7 +1500,7 @@ async function exportLogs(format) {
     const a = el("a", { href: URL.createObjectURL(await res.blob()),
                         download: `modbus_bridge_log.${format === "json" ? "json" : "txt"}` });
     document.body.append(a); a.click(); a.remove();
-  } catch (e) { fail("Log export failed: " + e.message); }
+  } catch (e) { toast("Log export failed: " + e.message, "error"); }
 }
 
 /** Built once and kept, so typing in the search box is never interrupted by a redraw. */
@@ -1675,41 +1703,53 @@ function renderClient() {
   if (!client) return [];
   const dev = `/devices/${encodeURIComponent(selected)}/modbus-client`;
   const off = !settings.can_change || saving;
-  const run = (path, body) => async () => {
+  const others = client.devices.filter((d) => d !== client.device);
+  const shared = others.length ? `\n${others.join(", ")} share${others.length === 1 ? "s" : ""} its connection and pause${others.length === 1 ? "s" : ""} with it.` : "";
+  // ask: the confirm dialog first (#96); done: the message when it worked.
+  const run = (path, body, done, ask) => async () => {
+    if (ask && !await confirmDialog(ask.message, ask)) return;
     saving = true; render();
-    try { client = await send("POST", dev + path, { ...body, reason: clientReason.trim() || null }); clientReason = ""; }
-    catch (e) { fail("Modbus client: " + e.message); }
+    try {
+      client = await send("POST", dev + path, { ...body, reason: clientReason.trim() || null }); clientReason = "";
+      toast(done);
+    } catch (e) { toast("Modbus client: " + e.message, "error"); }
     saving = false; refresh();
   };
-  const button = (label, path, body) => {
+  const pauseAsk = (span) => ({ title: "Pause the Modbus client", ok: "Pause",
+    message: `Pause the Modbus client for ${client.device} ${span}?\nThe bridge stops reading the device, and its points show as unavailable in the API and in Home Assistant.${shared}` });
+  const pause = (label, minutes) => {
     const b = el("button", { type: "button", disabled: off }, label);
-    b.addEventListener("click", run(path, body));
+    const span = minutes < 60 ? `for ${minutes} min` : `for ${minutes / 60} h`;
+    b.addEventListener("click", run("/pause", { minutes }, `Modbus client paused ${span}`, pauseAsk(span)));
     return b;
   };
+  const resume = el("button", { type: "button", disabled: off }, "Resume now");
+  resume.addEventListener("click", run("/resume", {}, "Modbus client resumed"));
+  const restart = el("button", { type: "button", disabled: off }, "Restart");
+  restart.addEventListener("click", run("/restart", {}, "Modbus client restarted", { title: "Restart the Modbus client", ok: "Restart",
+    message: `Restart the Modbus client for ${client.device}?\nIt closes the connection and checks the device again at once.` }));
   const until = el("input", { type: "datetime-local", id: "pause-until", disabled: off, "aria-label": "Pause until" });
   until.value = untilText;
   until.addEventListener("input", () => { untilText = until.value; });
   const untilButton = el("button", { type: "button", disabled: off }, "Pause until");
   untilButton.addEventListener("click", () => {
-    if (!untilText) { fail("Modbus client: choose a time to pause until"); return; }
-    run("/pause", { until: new Date(untilText).toISOString() })();
+    if (!untilText) { toast("Modbus client: choose a time to pause until", "error"); return; }
+    const span = "until " + new Date(untilText).toLocaleString();
+    run("/pause", { until: new Date(untilText).toISOString() }, `Modbus client paused ${span}`, pauseAsk(span))();
   });
   const why = el("input", { type: "text", id: "client-reason", disabled: off,
     placeholder: "Reason (kept in the control log)", "aria-label": "Reason for the Modbus client action" });
   why.value = clientReason;
   why.addEventListener("input", () => { clientReason = why.value; });
   const paused = client.state === "paused";
-  const others = client.devices.filter((d) => d !== client.device);
   const out = [
     el("h3", null, "Modbus client"),
     el("p", null, el("span", { class: "state " + (paused ? "paused" : "live") },
       paused ? pausedText(client) : "on"),
       paused && client.by ? el("span", { class: "small" }, ` — by ${client.by} at ${new Date(client.since).toLocaleString()}`) : null),
     el("div", { class: "setting" },
-      paused ? button("Resume now", "/resume", {})
-        : [button("Pause for 15 min", "/pause", { minutes: 15 }), button("30 min", "/pause", { minutes: 30 }),
-           button("1 h", "/pause", { minutes: 60 }), until, untilButton],
-      button("Restart", "/restart", {})),
+      paused ? resume : [pause("Pause for 15 min", 15), pause("30 min", 30), pause("1 h", 60), until, untilButton],
+      restart),
     el("div", { class: "setting" }, why),
   ];
   if (others.length) out.push(el("p", { class: "small" }, "Shares its connection with " + others.join(", ") + ", which pause and resume with it."));
@@ -1756,13 +1796,19 @@ function renderSettings() {
   reason.addEventListener("input", () => { reasonText = reason.value; });
   box.addEventListener("change", async () => {
     const value = box.checked;
+    const yes = await confirmDialog(value
+      ? `Allow writes to ${selected}?\nWrites sent through this bridge then reach the device. Every change and every write is logged.`
+      : `Stop allowing writes to ${selected}?\nWrites sent through this bridge are then refused.`,
+      { title: "Allow writes", ok: value ? "Allow writes" : "Stop writes", danger: value });
+    if (!yes) { render(); return; }  // the box goes back to what the bridge says
     saving = true; render();
     try {
       settings = await send("PUT", `/devices/${encodeURIComponent(selected)}/settings/allow_writes`,
                             { value, reason: reasonText.trim() || null });
       reasonText = "";
+      toast(value ? `Writes allowed for ${selected}` : `Writes no longer allowed for ${selected}`);
     } catch (e) {
-      fail("Allow writes not changed: " + e.message);
+      toast("Allow writes not changed: " + e.message, "error");
     }
     saving = false; render();
   });
@@ -1938,6 +1984,42 @@ function render() {
   $("panel").replaceChildren(...parts);
   if (tab === "dashboard") attachChart();
 }
+
+// What a person did, and how it went (#96): a message in the corner. A success goes after 4 s,
+// as Direct Connect's toast; an error stays until it is closed, so it is not missed (#95).
+// The red banner (fail) stays for a refresh that fails.
+function toast(message, level = "success") {
+  const close = el("button", { type: "button", class: "close", "aria-label": "Close" }, "×");
+  const t = el("div", { class: "toast " + level, role: level === "error" ? "alert" : "status" },
+    el("span", { class: "msg" }, message), close);
+  close.addEventListener("click", () => t.remove());
+  $("toasts").append(t);
+  if (level !== "error") setTimeout(() => t.remove(), 4000);
+  return t;
+}
+
+// A yes or no in the page's own style, as Direct Connect's confirmDialog: resolves true for OK,
+// false for Cancel, Escape or a click outside. Cancel has the focus, so Enter does not say yes.
+let confirmResolve = null;
+function confirmDialog(message, { title = "Please confirm", ok = "OK", danger = false } = {}) {
+  if (confirmResolve) closeConfirm(false);
+  $("confirm-title").textContent = title;
+  $("confirm-msg").textContent = message;
+  $("confirm-ok").textContent = ok;
+  $("confirm-ok").classList.toggle("danger", danger);
+  $("confirm").classList.remove("hidden");
+  $("confirm-cancel").focus();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function closeConfirm(ok) {
+  $("confirm").classList.add("hidden");
+  const r = confirmResolve; confirmResolve = null;
+  if (r) r(ok);
+}
+$("confirm-ok").addEventListener("click", () => closeConfirm(true));
+$("confirm-cancel").addEventListener("click", () => closeConfirm(false));
+$("confirm").addEventListener("click", (e) => { if (e.target.id === "confirm") closeConfirm(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && confirmResolve) closeConfirm(false); });
 
 function fail(message) {
   const box = $("error");
