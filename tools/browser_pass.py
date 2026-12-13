@@ -40,6 +40,12 @@ def open_tab(pg, tab: str) -> None:
     pg.locator(f"#more-tabs [data-tab={tab}]").click()
 
 
+def open_settings(pg, section: str) -> None:
+    """Settings, then one of its sub-tabs (#92)."""
+    open_tab(pg, "settings")
+    pg.locator(f"#panel .subtabs [data-section={section}]").click()
+
+
 def nav_state(pg) -> dict:
     return pg.evaluate(
         """() => {
@@ -86,13 +92,13 @@ def check_layouts(b, url: str, token: str, check) -> None:
             )
             check(f"{w} px: More opens a tab and closes", picked == ["true", True, False], picked)
         if w == 800:
-            open_tab(pg, "settings")
+            open_settings(pg, "browser")
             pg.locator("#nav-layout").select_option("bottom")
             forced = nav_state(pg)["bar"]
             pg.reload()
             pg.wait_for_selector("#panel > *")
             kept = nav_state(pg)["bar"]
-            open_tab(pg, "settings")
+            open_settings(pg, "browser")
             pg.locator("#nav-layout").select_option("auto")
             back = nav_state(pg)
             check(
@@ -218,7 +224,7 @@ def check_theme(b, url: str, token: str, check) -> None:
     pg.reload()
     pg.wait_for_selector("#panel > *")
     seen["after reload"] = pg.evaluate(bg)
-    open_tab(pg, "settings")
+    open_settings(pg, "browser")
     pg.wait_for_selector("#theme-pick")
     pg.select_option("#theme-pick", "system")
     seen["back to system"] = pg.evaluate(bg)
@@ -243,6 +249,59 @@ def check_theme(b, url: str, token: str, check) -> None:
             "system light": light,
             "switched to dark": dark,
         },
+        json.dumps(seen),
+    )
+
+
+SETTINGS = {  # each sub-tab (#92) and what only it shows
+    "writes": "#allow-writes",
+    "client": "h3:text-is('Modbus client')",
+    "mqtt": "h3:text-is('MQTT')",
+    "writable": "h3:text-is('Points that may be written')",
+    "browser": "#nav-layout",
+}
+
+
+def check_settings(b, url: str, token: str, check) -> None:
+    """Settings' sub-tabs (#92): each shows its part only, the open one is kept after a
+    reload, and #settings/<section> opens one and is then cleared."""
+    ctx, pg = _page(b, url, token)
+    open_tab(pg, "settings")
+    pg.wait_for_selector("#allow-writes, #panel .subtabs")
+    labels = pg.eval_on_selector_all("#panel .subtabs button", "bs => bs.map(b => b.textContent)")
+    shows = {}
+    for section, own in SETTINGS.items():
+        open_settings(pg, section)
+        pg.wait_for_selector(f"#panel {own}")
+        shows[section] = [k for k, sel in SETTINGS.items() if pg.locator(f"#panel {sel}").count()]
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    open_tab(pg, "settings")
+    kept = pg.get_attribute("#panel .subtabs [aria-selected=true]", "data-section")
+    # A link opened fresh, then one followed in the open page (only the fragment changes).
+    pg.close()
+    pg = ctx.new_page()
+    pg.goto(url + "#settings/mqtt")
+    pg.wait_for_selector("#panel h3:text-is('MQTT')")
+    linked = [pg.text_content("#tab-title"), pg.evaluate("location.hash")]
+    pg.goto(url + "#logs")
+    pg.wait_for_selector("#panel .subtabs [data-section=app]")
+    logs = pg.text_content("#tab-title")
+    pg.goto(url + "#nope/x")
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    unknown = pg.text_content("#tab-title")
+    ctx.close()
+    seen = {"labels": labels, "shows": shows, "kept": kept, "linked": linked, "logs": logs,
+            "unknown": unknown}  # fmt: skip
+    check(
+        "Settings: sub-tabs, each its own part, kept, #settings/mqtt opens one",
+        labels == ["Writes", "Modbus client", "MQTT", "Write list", "This browser"]
+        and all(v == [k] for k, v in shows.items())
+        and kept == "browser"
+        and linked == ["Settings", ""]
+        and logs == "Logs"
+        and unknown == "Dashboard",
         json.dumps(seen),
     )
 
@@ -332,6 +391,7 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 check_sidebar(b, url, token, check)
                 check_topbar(b, url, token, check)
                 check_theme(b, url, token, check)
+                check_settings(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")

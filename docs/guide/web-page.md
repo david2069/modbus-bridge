@@ -19,4 +19,6 @@ The top bar names the open tab and shows the device (with its state), whether th
 
 On a phone (up to 699 px wide) the tabs are in a bar at the bottom of the screen instead of the sidebar; when they don't all fit, **More** opens the rest and a link to the API docs. Settings → This browser → **Navigation** keeps the sidebar or the bottom bar whatever the width.
 
+A link can open a tab directly: `/ui#logs`, or a part of Settings such as `/ui#settings/mqtt`.
+
 Everything here can also be done without a browser: [Without the web page](without-web-page.md).
