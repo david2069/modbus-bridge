@@ -2134,7 +2134,7 @@ async function trackAction(args) {
       if (mine.length === ids.length && mine.every(reached)) {
         p.steps[1].state = "done";
         p.note = "";
-        return finish("ok", `${doneText}, in ${seconds()} s.`);
+        return finish("ok", `${doneText}, ${seconds() ? `in ${seconds()} s` : "at once"}.`);
       }
       p.note = "Now: " + mine.map((d) => { const [state, why] = stateOf(d); return `${d.id} ${state}${why ? ` (${why})` : ""}`; }).join("; ");
     } catch (e) {

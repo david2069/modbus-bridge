@@ -105,7 +105,7 @@ def test_restart_asks_first_and_reports_how_it_went(ui) -> None:
     assert progress_open(pg)
     assert pg.text_content("#progress-title") == "Restart the Modbus client"
     result = progress_result(pg)
-    assert result.startswith("Modbus client restarted: the device answered, in ")
+    assert result.startswith("Modbus client restarted: the device answered, ")
     assert pg.get_attribute("#progress-result", "class") == "ok"
     assert steps(pg) == [
         ("done", "Sent to the bridge"),
@@ -149,14 +149,14 @@ def test_pause_asks_first_and_resume_does_not(ui) -> None:
     assert pg.text_content("#confirm-title") == "Pause the Modbus client"
     assert "unavailable in the API and in Home Assistant" in pg.text_content("#confirm-msg")
     pg.click("#confirm-ok")
-    assert progress_result(pg).startswith("Modbus client paused for 15 min, in ")
+    assert progress_result(pg).startswith("Modbus client paused for 15 min, ")
     assert steps(pg)[1] == ("done", "Waiting for the connection to close")
     assert services["unit1"].pause is not None
     pg.click("#progress-close")
     in_panel(pg, "Resume now").click()
     assert not dialog_open(pg)
     assert pg.text_content("#progress-title") == "Resume the Modbus client"
-    assert progress_result(pg).startswith("Modbus client resumed: the device answered, in ")
+    assert progress_result(pg).startswith("Modbus client resumed: the device answered, ")
     assert sent == [
         ("POST", "/devices/unit1/modbus-client/pause"),
         ("POST", "/devices/unit1/modbus-client/resume"),

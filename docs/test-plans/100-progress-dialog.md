@@ -40,4 +40,20 @@ The confirm before Pause and Restart (#96) stays; Resume still has none.
 
 ## Results
 
-(to be filled in)
+1. `tests/test_ui_nav.py` and `tests/test_ui_actions.py`: 17 passed. Restart, Pause and Resume, and the refused Restart are the three tests before, now on the dialog; a device that does not come back, and closed early, are new.
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | done on any answer (a quiet success) | does not come back; closed early |
+   | the time limit reported as success | does not come back; closed early |
+   | no toast when closed early | closed early |
+   | Try again never shown | refused Restart; does not come back |
+   | a refusal not marked on its step | refused Restart |
+   | Pause waits for live instead of paused | Pause and Resume |
+   | Resume with a toast, as before | Pause and Resume |
+
+3. Full suite 838 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 9807a73 against the emulator (2026-12-14): **49/49** (unchanged: the gate never presses OK).
+5. Looked at by eye against the emulator, Restart → OK: at 1440 px and 390 px both steps ticked, the result in green, no sideways scroll. The result read "in 0 s"; it now says "at once" when it took under a second.
+6. G1 (the VM) not run: the page only; it runs in the next release's gate.
