@@ -86,3 +86,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Paths: Direct Connect `src/franklinwh_direct_connect_bridge/templates/partials/sidebar.html` (commit `b751689acc27d4c7a59237efdf0767e84c827e75`) and `static/js/app.js` `setSidebar`, `toggleSidebar`, `initSidebar` (commit `4843cf2d3fcf707667103ac080ec91fe87594823`); FranklinWH Modbus Bridge `src/franklinwh_bridge/templates/partials/sidebar.html` footer (commit `256d8e076e921937422c8663b9f7414057f8ecab`)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: the rail in `src/modbus_bridge/ui/index.html` (#84): 56 px of icons, the logo, Collapse and Expand that switch it, the tip beside the rail, kept in the browser only from 700 px wide and collapsed on a phone-sized window (Direct Connect); the footer's GitHub · Docs · Issues links with their tips and the version (FranklinWH Modbus Bridge). Rewritten without Alpine.js or Tailwind, in this page's colours.
+
+## 12. franklinwh-direct-connect-bridge (the top bar's tab title, Refresh and theme switch)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `src/franklinwh_direct_connect_bridge/templates/partials/topbar.html` (the title, the gateway chip shown with one gateway, Refresh and the theme toggle with their icons) and `static/js/app.js` `setTheme`, `toggleTheme` (commit `61af296c7a80a015908cad5327d85bdd8930af0e`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: the top bar in `src/modbus_bridge/ui/index.html` (#90). Rewritten without Alpine.js or Tailwind, in this page's colours. One difference: Direct Connect starts dark; this page follows the system's setting until a theme is picked, and Settings can go back to it.

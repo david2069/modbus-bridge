@@ -164,6 +164,89 @@ def check_sidebar(b, url: str, token: str, check) -> None:
     ctx.close()
 
 
+def _page(b, url: str, token: str, **kw):
+    ctx = b.new_context(viewport={"width": 1440, "height": 900}, timezone_id="UTC", **kw)
+    if token:
+        ctx.add_init_script(f"sessionStorage.setItem({KEY!r}, {token!r})")
+    pg = ctx.new_page()
+    pg.goto(url)
+    pg.wait_for_selector("#panel > *")
+    return ctx, pg
+
+
+def check_topbar(b, url: str, token: str, check) -> None:
+    """The top bar (#90): each tab's title, the device chip with one device, Refresh."""
+    ctx, pg = _page(b, url, token)
+    titles = {}
+    for tab in TABS:
+        open_tab(pg, tab)
+        label = pg.text_content(f"nav.side [data-tab={tab}] .label")
+        titles[tab] = [label, pg.text_content("#tab-title")]
+    check(
+        "top bar: the open tab's title",
+        all(a == b and a for a, b in titles.values()),
+        json.dumps(titles),
+    )
+    chip = pg.evaluate(
+        """() => { const s = document.querySelector('#device-select');
+                   return {shown: s.getClientRects().length > 0, value: s.value,
+                           options: s.options.length}; }"""
+    )
+    # Refresh fetches at once, not at the device's interval.
+    try:
+        with pg.expect_request(lambda r: r.url.endswith("/api/v1/devices"), timeout=500):
+            pg.locator("#refresh").click()
+        refreshed = True
+    except Exception:  # noqa: BLE001
+        refreshed = False
+    check(
+        "top bar: device chip shown, Refresh fetches now",
+        chip["shown"] and chip["value"] and chip["options"] >= 1 and refreshed,
+        json.dumps({**chip, "refresh fetched within 0.5 s": refreshed}),
+    )
+    ctx.close()
+
+
+def check_theme(b, url: str, token: str, check) -> None:
+    """The theme (#90): the system's until picked, the switch kept after a reload, Settings
+    back to System; with the system light, the switch makes it dark."""
+    bg = "() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()"
+    ctx, pg = _page(b, url, token, color_scheme="dark")
+    seen = {"system dark": pg.evaluate(bg), "offers": pg.get_attribute("#theme", "title")}
+    pg.locator("#theme").click()
+    seen["switched"] = pg.evaluate(bg)
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    seen["after reload"] = pg.evaluate(bg)
+    open_tab(pg, "settings")
+    pg.wait_for_selector("#theme-pick")
+    pg.select_option("#theme-pick", "system")
+    seen["back to system"] = pg.evaluate(bg)
+    seen["kept"] = pg.evaluate("() => localStorage.getItem('modbus-bridge-theme')")
+    ctx.close()
+    ctx, pg = _page(b, url, token, color_scheme="light")
+    seen["system light"] = pg.evaluate(bg)
+    pg.locator("#theme").click()
+    seen["switched to dark"] = pg.evaluate(bg)
+    ctx.close()
+    dark, light = "#0f172a", "#f1f5f9"
+    check(
+        "theme: system's until picked, switch kept, back to System",
+        seen
+        == {
+            "system dark": dark,
+            "offers": "Switch to light mode",
+            "switched": light,
+            "after reload": light,
+            "back to system": dark,
+            "kept": None,
+            "system light": light,
+            "switched to dark": dark,
+        },
+        json.dumps(seen),
+    )
+
+
 def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
     """Open ``base`` + ``ui`` at each viewport and judge every tab; ``check(name, ok, detail)``."""
     try:
@@ -247,6 +330,8 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
             if name == "desktop":
                 check_layouts(b, url, token, check)
                 check_sidebar(b, url, token, check)
+                check_topbar(b, url, token, check)
+                check_theme(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")
