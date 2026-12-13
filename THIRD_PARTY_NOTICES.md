@@ -114,3 +114,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Paths: `src/franklinwh_direct_connect_bridge/templates/partials/help.html` and `static/css/design-system.css` `.help`, `.help-tip`, `.help-pop` (commit `61af296c7a80a015908cad5327d85bdd8930af0e`)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/ui/index.html` (#98): hover opens where there is a mouse, a click while hovering keeps it, a tap toggles, a click outside closes; on a phone a strip above the bottom bar. Rewritten without Alpine.js, in this page's colours; added here: Escape closes it, and an open tip stays open when the tab redraws.
+
+## 16. franklinwh-direct-connect-bridge (the progress dialog for the Modbus client's actions)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `src/franklinwh_direct_connect_bridge/static/js/app.js` `trackCommand`, `cmdProgress`, `closeCmdProgress`, `retryCommand` (commit `aa3c0c4196bbd12b558f7d984901435542851481`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `src/modbus_bridge/ui/index.html` (#100): one line per step, a seconds counter, a time limit that is reported as not confirmed, Try again only on a press, and the result as a toast when closed early. Rewritten without Alpine.js, in this page's colours and in the confirm dialog's box. Differences: done means the device's state from `/devices` (live, or paused), not an aGate read-back; the limit is 60 s; the note shows the device's state while waiting.

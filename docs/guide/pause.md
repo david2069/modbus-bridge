@@ -4,7 +4,7 @@ Part of the [install guide](../../INSTALL.md).
 
 A Modbus device such as the FranklinWH aGate may take only one client. Before another program connects to it, pause the bridge's connection instead of stopping the bridge. This also needs `--settings DIR`, because the pause is saved there and every action is logged.
 
-1. **Pause:** on the device's **Settings** tab, **Pause for 15 min**, **30 min**, **1 h**, or **Pause until** a time, with an optional reason. The page asks first; **Resume now** does not. The result shows in the corner of the page. Or `POST /api/v1/devices/{id}/modbus-client/pause` with `{"minutes": 30, "reason": "…"}`, or `{"until": "2026-12-04T21:00:00+11:00", "reason": "…"}`. `{"until": null}` pauses until you resume it.
+1. **Pause:** on the device's **Settings** tab, **Pause for 15 min**, **30 min**, **1 h**, or **Pause until** a time, with an optional reason. The page asks first; **Resume now** does not. A dialog then shows each step: sent to the bridge, then waiting for the connection to close (Pause) or for the device to answer (Resume, Restart). It says it worked only when the device's state shows it, and after 60 s says plainly that it was not confirmed, with the device's state at that moment. **Try again** sends it again; **Close** hides the dialog, and the result then shows in the corner of the page. Or `POST /api/v1/devices/{id}/modbus-client/pause` with `{"minutes": 30, "reason": "…"}`, or `{"until": "2026-12-04T21:00:00+11:00", "reason": "…"}`. `{"until": null}` pauses until you resume it.
 2. **While paused:**
    - the connection is closed, and nothing is read or written;
    - the points show as unavailable in the API and in Home Assistant, with "paused until … (reason)";

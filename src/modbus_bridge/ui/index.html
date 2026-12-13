@@ -363,6 +363,21 @@
   .confirm .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--line); }
   .confirm #confirm-ok { background: var(--accent); border-color: var(--accent); color: #fff; }
   .confirm #confirm-ok.danger { background: var(--bad); border-color: var(--bad); }
+  /* Progress of a Modbus client action (#100), after franklinwh-direct-connect-bridge aa3c0c4
+     static/js/app.js trackCommand / cmdProgress (MIT); it uses the confirm dialog's box. */
+  .progress .steps { list-style: none; margin: 0; padding: 14px 18px 0; display: grid; gap: 6px; }
+  .progress .steps li { display: flex; gap: 8px; align-items: baseline; }
+  .progress .steps .mark { width: 1.2em; text-align: center; font-weight: 600; }
+  .progress .steps .pending { color: var(--muted); }
+  .progress .steps .wait .mark { color: var(--warn); }
+  .progress .steps .done .mark { color: var(--ok); }
+  .progress .steps .fail .mark { color: var(--bad); }
+  .progress #progress-note { padding-bottom: 0; font-size: 12px; }
+  .progress #progress-result { color: var(--fg); }
+  .progress #progress-result.ok { border-left: 4px solid var(--ok); }
+  .progress #progress-result.warn, .progress #progress-result.fail { border-left: 4px solid var(--bad); }
+  .progress .actions { align-items: center; }
+  .progress #progress-time { margin-right: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>
 <script>
   try { const t = localStorage.getItem("modbus-bridge-theme");
@@ -451,6 +466,15 @@
     <div class="actions"><button type="button" id="confirm-cancel">Cancel</button><button type="button" id="confirm-ok">OK</button></div>
   </div>
 </div>
+<div class="confirm progress hidden" id="progress">
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="progress-title">
+    <h2 id="progress-title"></h2>
+    <ol class="steps" id="progress-steps" aria-live="polite"></ol>
+    <p id="progress-note"></p>
+    <p id="progress-result" role="status"></p>
+    <div class="actions"><span id="progress-time"></span><button type="button" id="progress-retry">Try again</button><button type="button" id="progress-close">Close</button></div>
+  </div>
+</div>
 <script src="ui/chart.js"></script>
 <script>
 "use strict";
@@ -507,9 +531,9 @@ async function get(path) {
   return body;
 }
 
-async function send(method, path, body) {
+async function send(method, path, body, signal) {
   const res = await fetch(API + path, {
-    method, cache: "no-store", body: JSON.stringify(body),
+    method, cache: "no-store", body: JSON.stringify(body), signal,
     headers: { ...auth(), "Content-Type": "application/json" },
   });
   let answer = null;
@@ -1718,15 +1742,24 @@ function renderClient() {
   const off = !settings.can_change || saving;
   const others = client.devices.filter((d) => d !== client.device);
   const shared = others.length ? `\n${others.join(", ")} share${others.length === 1 ? "s" : ""} its connection and pause${others.length === 1 ? "s" : ""} with it.` : "";
-  // ask: the confirm dialog first (#96); done: the message when it worked.
+  // ask: the confirm dialog first (#96); then the progress dialog (#100) until the device's
+  // state shows it: paused for a pause, live (every device on the connection) otherwise.
+  const ids = client.devices.length ? client.devices : [client.device];
   const run = (path, body, done, ask) => async () => {
     if (ask && !await confirmDialog(ask.message, ask)) return;
-    saving = true; render();
-    try {
-      client = await send("POST", dev + path, { ...body, reason: clientReason.trim() || null }); clientReason = "";
-      toast(done);
-    } catch (e) { toast("Modbus client: " + e.message, "error"); }
-    saving = false; refresh();
+    const pausing = path === "/pause";
+    const reason = clientReason.trim() || null;
+    trackAction({
+      title: ask ? ask.title : "Resume the Modbus client", ids, doneText: done,
+      waitLabel: pausing ? "Waiting for the connection to close" : "Waiting for the device to answer",
+      reached: pausing ? (d) => !!d.paused : (d) => stateOf(d)[0] === "live",
+      send: async (signal) => {
+        saving = true; render();
+        try {
+          client = await send("POST", dev + path, { ...body, reason }, signal); clientReason = "";
+        } finally { saving = false; render(); }
+      },
+    });
   };
   const pauseAsk = (span) => ({ title: "Pause the Modbus client", ok: "Pause",
     message: `Pause the Modbus client for ${client.device} ${span}?\nThe bridge stops reading the device, and its points show as unavailable in the API and in Home Assistant.${shared}` });
@@ -1737,9 +1770,9 @@ function renderClient() {
     return b;
   };
   const resume = el("button", { type: "button", disabled: off }, "Resume now");
-  resume.addEventListener("click", run("/resume", {}, "Modbus client resumed"));
+  resume.addEventListener("click", run("/resume", {}, "Modbus client resumed: the device answered"));
   const restart = el("button", { type: "button", disabled: off }, "Restart");
-  restart.addEventListener("click", run("/restart", {}, "Modbus client restarted", { title: "Restart the Modbus client", ok: "Restart",
+  restart.addEventListener("click", run("/restart", {}, "Modbus client restarted: the device answered", { title: "Restart the Modbus client", ok: "Restart",
     message: `Restart the Modbus client for ${client.device}?\nIt closes the connection and checks the device again at once.` }));
   const until = el("input", { type: "datetime-local", id: "pause-until", disabled: off, "aria-label": "Pause until" });
   until.value = untilText;
@@ -2033,6 +2066,91 @@ $("confirm-ok").addEventListener("click", () => closeConfirm(true));
 $("confirm-cancel").addEventListener("click", () => closeConfirm(false));
 $("confirm").addEventListener("click", (e) => { if (e.target.id === "confirm") closeConfirm(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && confirmResolve) closeConfirm(false); });
+
+// Progress of a Modbus client action (#100), as franklinwh-direct-connect-bridge aa3c0c4
+// trackCommand: one line per step, a seconds counter and a time limit. Done only when the
+// device's own state shows it; at the limit it says so, never a quiet success (rule 8).
+// Closing early only hides it: the result then comes as a toast. Try again re-sends only on a press.
+let PROGRESS_LIMIT_S = 60;
+const PROGRESS_POLL_MS = 1500;
+let progress = null;
+const MARKS = { pending: "·", wait: "…", done: "✓", fail: "✗" };
+function drawProgress() {
+  const p = progress;
+  if (!p) return;
+  $("progress-title").textContent = p.title;
+  $("progress-steps").replaceChildren(...p.steps.map((s) =>
+    el("li", { class: s.state }, el("span", { class: "mark", "aria-hidden": "true" }, MARKS[s.state]),
+      el("span", null, s.label))));
+  $("progress-note").textContent = p.note;
+  $("progress-note").hidden = !p.note;
+  $("progress-result").textContent = p.result;
+  $("progress-result").className = p.level;
+  $("progress-result").hidden = !p.result;
+  $("progress-time").textContent = p.done ? `${p.elapsed} s` : `${p.elapsed} s of ${p.limit} s`;
+  $("progress-retry").hidden = !p.done || p.level === "ok";
+}
+function closeProgress() {
+  if (progress) progress.open = false;
+  $("progress").classList.add("hidden");
+}
+// args: title; send(signal) makes the request; waitLabel; reached(device) is true when a
+// device from /devices shows it is done; ids, the devices to check; doneText.
+async function trackAction(args) {
+  const { title, send: request, waitLabel, reached, ids, doneText } = args;
+  const limit = PROGRESS_LIMIT_S;
+  const p = { open: true, args, title, note: "", result: "", level: "", elapsed: 0, done: false, limit,
+              steps: [{ label: "Sent to the bridge", state: "wait" }, { label: waitLabel, state: "pending" }] };
+  progress = p;
+  $("progress").classList.remove("hidden");
+  drawProgress();
+  $("progress-close").focus();
+  const t0 = Date.now();
+  const seconds = () => Math.round((Date.now() - t0) / 1000);
+  const tick = setInterval(() => { p.elapsed = seconds(); if (progress === p) drawProgress(); }, 1000);
+  const finish = (level, result) => {
+    clearInterval(tick);
+    Object.assign(p, { level, result, done: true, elapsed: seconds() });
+    if (progress === p && p.open) drawProgress();
+    else toast(`${title}: ${result}`, level === "ok" ? "success" : "error");
+    refresh();
+  };
+  const abort = new AbortController();
+  const cut = setTimeout(() => abort.abort(), limit * 1000);
+  try {
+    await request(abort.signal);
+  } catch (e) {
+    p.steps[0].state = "fail";
+    return finish("fail", abort.signal.aborted
+      ? `No answer from the bridge after ${limit} s. It may still do it: check the device's state before trying again.`
+      : e instanceof ApiError ? `The bridge refused it: ${e.message}.` : `Not sent: ${e.message}.`);
+  } finally { clearTimeout(cut); }
+  p.steps[0].state = "done";
+  p.steps[1].state = "wait";
+  if (progress === p) drawProgress();
+  while (Date.now() - t0 < limit * 1000) {
+    try {
+      const mine = (await get("/devices")).filter((d) => ids.includes(d.id));
+      if (mine.length === ids.length && mine.every(reached)) {
+        p.steps[1].state = "done";
+        p.note = "";
+        return finish("ok", `${doneText}, in ${seconds()} s.`);
+      }
+      p.note = "Now: " + mine.map((d) => { const [state, why] = stateOf(d); return `${d.id} ${state}${why ? ` (${why})` : ""}`; }).join("; ");
+    } catch (e) {
+      p.note = "The bridge did not answer: " + e.message;
+    }
+    if (progress === p) drawProgress();
+    await new Promise((res) => setTimeout(res, PROGRESS_POLL_MS));
+  }
+  p.steps[1].state = "fail";
+  finish("warn", `Not confirmed after ${limit} s. ${p.note || ""}`.trim());
+}
+$("progress-close").addEventListener("click", closeProgress);
+$("progress-retry").addEventListener("click", () => { if (progress) trackAction(progress.args); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && progress && progress.open && !confirmResolve) closeProgress();
+});
 
 // (?) help (#98). As franklinwh-direct-connect-bridge 61af296 partials/help.html (MIT): hover
 // opens it where there is a mouse, a click while hovering keeps it open, a tap toggles it on a
