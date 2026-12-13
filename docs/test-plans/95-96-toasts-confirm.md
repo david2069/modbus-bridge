@@ -33,3 +33,24 @@ Step 6, item G of the UI alignment.
 2. Real phones and Safari; screen readers (the corner uses `role="status"`, errors `role="alert"`, the dialog `role="dialog"` with `aria-modal`, not checked with a reader).
 
 ## Results
+
+1. `tests/test_ui_actions.py`: 6 passed (steps 1–5 and the gate's check run against the in-process bridge: nothing sent, the client not paused).
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | a client failure back in the banner (#95 as it was) | a failed action stays in view |
+   | errors go after 4 s too | a failed action stays in view |
+   | a success never goes | Restart asks first |
+   | Restart without asking | Restart asks first; a failed action stays in view; the gate check |
+   | Escape does not cancel | Restart asks first; the gate check |
+   | a click outside does not cancel | Restart asks first |
+   | Allow writes without asking | Allow writes asks first |
+   | Cancel leaves the box ticked | Allow writes asks first |
+   | Resume asks too | Pause asks first, Resume does not |
+   | no success message | Restart asks first; Pause asks first |
+
+3. Full suite 834 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 00396fd against the emulator (2026-12-13): **48/48**, including "confirm dialog: Restart asks, Escape cancels, nothing sent".
+5. By eye, against the emulator (Restart opened and closed with Escape, Pause until with no time; nothing sent): at 1440 px dark, the dialog centred over the dimmed page and the error in the bottom right; at 390 px light, the dialog fits, the error sits above the bottom bar, no sideways scroll.
+6. G1 (the VM) not run: the page only; it runs in the next release's gate.
