@@ -8,6 +8,7 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Added
 
+- The web page asks before it changes **Allow writes**, pauses or restarts the Modbus client: **Cancel**, Escape or a click outside does nothing. Each action's result shows in the corner; a success goes after 4 seconds, an error stays until you close it (#96).
 - A link can open a tab, or one part of Settings: `/ui#settings/mqtt`, `/ui#logs` (#92).
 - The web page's top bar names the open tab, and has **Refresh** (fetch now, instead of waiting for the device's interval) and a switch between dark and light. Until you use the switch, the page follows your device's light or dark setting, as before. Settings → This browser → **Theme** goes back to that (**System**). The choice is kept in the browser (#90).
 
@@ -15,6 +16,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 - The Settings tab is in sub-tabs instead of one long page: **Writes**, **Modbus client**, **MQTT**, **Write list** and **This browser**. The browser remembers the one you had open. Nothing in them has changed (#92).
 - The device list in the top bar is shown when there is only one device too, so you can see which device the page is showing and its state (#90).
+
+### Fixed
+
+- A failed Pause, Resume or Restart on the web page was hidden by the next refresh almost at once, and the red banner wrongly said the values were not live. Failed actions and exports now show as an error in the corner and leave the values as they are (#95).
 
 ## [0.3.0] - 2026-12-12
 

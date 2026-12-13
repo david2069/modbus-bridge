@@ -1,0 +1,158 @@
+"""Messages in the corner and the confirm dialog (#96), and a failed action that stays in
+view (#95), in a real browser against a bridge in this process with Settings on.
+
+Test plan: docs/test-plans/95-96-toasts-confirm.md. Needs Playwright and Google Chrome;
+skipped without them. The mock device and all values are made up.
+"""
+
+import browser_pass  # tools/, on the path through test_ui_nav
+import pytest
+from test_api import AUTH, TOKEN
+from test_pause_q7a import ONE, build
+from test_ui_nav import ORIGIN, Routed
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture
+def ui(tmp_path):
+    """The page, the POST and PUT calls it sends, the bridge's services and its client."""
+    services, _units, client, _folder = build(tmp_path)
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch(channel="chrome", headless=True)
+        except Exception as e:  # noqa: BLE001
+            pytest.skip(f"no Google Chrome for Playwright: {e}")
+        ctx = Routed(b, client).new_context(viewport={"width": 1440, "height": 900})
+        ctx.add_init_script(f"sessionStorage.setItem({browser_pass.KEY!r}, {TOKEN!r})")
+        pg = ctx.new_page()
+        sent: list[tuple[str, str]] = []
+        errors: list[str] = []
+        pg.on(
+            "request",
+            lambda r: (
+                sent.append((r.method, r.url.split("/api/v1")[-1]))
+                if r.method in ("POST", "PUT")
+                else None
+            ),
+        )
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.goto(f"{ORIGIN}/ui")
+        pg.wait_for_selector("#panel > *")
+        yield pg, sent, services, client
+        assert errors == []
+        b.close()
+
+
+def dialog_open(pg) -> bool:
+    return pg.locator("#confirm").is_visible()
+
+
+def in_panel(pg, name: str):
+    return pg.locator("#panel").get_by_role("button", name=name, exact=True)
+
+
+def test_restart_asks_first_and_reports_how_it_went(ui) -> None:
+    pg, sent, _services, _client = ui
+    browser_pass.open_settings(pg, "client")
+    restart = in_panel(pg, "Restart")
+    restart.click()
+    assert dialog_open(pg)
+    assert pg.text_content("#confirm-title") == "Restart the Modbus client"
+    assert "unit1" in pg.text_content("#confirm-msg")
+    pg.click("#confirm-cancel")
+    assert not dialog_open(pg)
+    restart.click()
+    pg.keyboard.press("Escape")
+    assert not dialog_open(pg)
+    restart.click()
+    pg.mouse.click(5, 5)  # outside the box
+    assert not dialog_open(pg)
+    assert sent == []
+    restart.click()
+    pg.click("#confirm-ok")
+    pg.wait_for_selector(".toast.success:has-text('Modbus client restarted')")
+    assert sent == [("POST", "/devices/unit1/modbus-client/restart")]
+    pg.wait_for_selector(".toast", state="detached", timeout=6000)  # gone after about 4 s
+
+
+def test_a_failed_action_stays_in_view_and_live_values_stay_live(ui) -> None:
+    """#95: before, the banner said the values were not live and the next refresh hid it."""
+    pg, sent, _services, client = ui
+    assert client.post(f"{ONE}/pause", headers=AUTH, json={"minutes": 10}).status_code == 200
+    browser_pass.open_settings(pg, "client")
+    pg.click("#refresh")
+    in_panel(pg, "Restart").click()
+    pg.click("#confirm-ok")
+    error = pg.locator(".toast.error")
+    error.wait_for()
+    assert "resume it first" in error.text_content()
+    pg.wait_for_timeout(4500)
+    pg.click("#refresh")
+    pg.wait_for_timeout(500)
+    assert error.is_visible()
+    assert pg.get_attribute(".toast.error", "role") == "alert"
+    assert not pg.locator("#error").is_visible()
+    assert "stale" not in (pg.get_attribute("#content", "class") or "")
+    pg.click(".toast.error .close")
+    assert not error.count()
+    assert sent == [("POST", "/devices/unit1/modbus-client/restart")]
+
+
+def test_pause_asks_first_and_resume_does_not(ui) -> None:
+    pg, sent, services, _client = ui
+    browser_pass.open_settings(pg, "client")
+    in_panel(pg, "Pause for 15 min").click()
+    assert pg.text_content("#confirm-title") == "Pause the Modbus client"
+    assert "unavailable in the API and in Home Assistant" in pg.text_content("#confirm-msg")
+    pg.click("#confirm-ok")
+    pg.wait_for_selector(".toast.success:has-text('Modbus client paused for 15 min')")
+    assert services["unit1"].pause is not None
+    in_panel(pg, "Resume now").click()
+    assert not dialog_open(pg)
+    pg.wait_for_selector(".toast.success:has-text('Modbus client resumed')")
+    assert sent == [
+        ("POST", "/devices/unit1/modbus-client/pause"),
+        ("POST", "/devices/unit1/modbus-client/resume"),
+    ]
+
+
+def test_pause_until_without_a_time_says_so_and_sends_nothing(ui) -> None:
+    pg, sent, _services, _client = ui
+    browser_pass.open_settings(pg, "client")
+    in_panel(pg, "Pause until").click()
+    pg.wait_for_selector(".toast.error:has-text('choose a time to pause until')")
+    assert not dialog_open(pg)
+    assert sent == []
+
+
+def test_allow_writes_asks_first(ui) -> None:
+    pg, sent, _services, _client = ui
+    browser_pass.open_settings(pg, "writes")
+    box = pg.locator("#allow-writes")
+    before = box.is_checked()
+    box.click()
+    assert dialog_open(pg)
+    assert pg.text_content("#confirm-title") == "Allow writes"
+    pg.click("#confirm-cancel")
+    assert pg.locator("#allow-writes").is_checked() == before
+    assert sent == []
+    pg.locator("#allow-writes").click()
+    pg.click("#confirm-ok")
+    word = "no longer allowed" if before else "allowed"
+    pg.wait_for_selector(f".toast.success:has-text('Writes {word} for unit1')")
+    assert pg.locator("#allow-writes").is_checked() != before
+    assert sent == [("PUT", "/devices/unit1/settings/allow_writes")]
+
+
+def test_the_gate_check_is_safe_and_passes(ui) -> None:
+    """tools/browser_pass.py check_confirm, as the gates run it: nothing is sent."""
+    pg, sent, services, client = ui
+    checks: list = []
+    browser = pg.context.browser
+    routed = Routed(browser, client)
+    browser_pass.check_confirm(
+        routed, f"{ORIGIN}/ui", TOKEN, lambda n, ok, d="": checks.append((n, ok, d))
+    )
+    assert [ok for _, ok, _ in checks] == [True], checks
+    assert services["unit1"].pause is None

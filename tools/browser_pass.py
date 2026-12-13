@@ -306,6 +306,38 @@ def check_settings(b, url: str, token: str, check) -> None:
     )
 
 
+def check_confirm(b, url: str, token: str, check) -> None:
+    """The confirm dialog (#96), safely: Restart opens it, Escape closes it, nothing is sent.
+    OK is never pressed here; the gates run against a device (the emulator)."""
+    ctx, pg = _page(b, url, token)
+    sent: list[str] = []
+    pg.on("request", lambda r: sent.append(r.url) if r.method in ("POST", "PUT") else None)
+    open_settings(pg, "client")
+    restart = pg.locator("#panel").get_by_role("button", name="Restart", exact=True)
+    restart.wait_for()
+    seen = {"enabled": restart.is_enabled()}
+    if seen["enabled"]:
+        restart.click()
+        seen["opened"] = pg.locator("#confirm").is_visible()
+        seen["title"] = pg.text_content("#confirm-title")
+        pg.keyboard.press("Escape")
+        seen["closed"] = not pg.locator("#confirm").is_visible()
+    seen["sent"] = sent
+    ctx.close()
+    check(
+        "confirm dialog: Restart asks, Escape cancels, nothing sent",
+        seen
+        == {
+            "enabled": True,
+            "opened": True,
+            "title": "Restart the Modbus client",
+            "closed": True,
+            "sent": [],
+        },  # fmt: skip
+        json.dumps(seen),
+    )
+
+
 def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
     """Open ``base`` + ``ui`` at each viewport and judge every tab; ``check(name, ok, detail)``."""
     try:
@@ -392,6 +424,7 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 check_topbar(b, url, token, check)
                 check_theme(b, url, token, check)
                 check_settings(b, url, token, check)
+                check_confirm(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")

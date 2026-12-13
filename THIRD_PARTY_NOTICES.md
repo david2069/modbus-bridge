@@ -100,3 +100,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Path: `src/franklinwh_direct_connect_bridge/static/js/app.js` `settingsSub` and `openFromHash` (commit `61af296c7a80a015908cad5327d85bdd8930af0e`)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/ui/index.html` (#92): the Settings sub-tab kept in the browser, and `#tab/section` read once at load or when it changes, then cleared. Rewritten without Alpine.js, drawn as this page's Logs sub-tabs.
+
+## 14. franklinwh-direct-connect-bridge (messages in the corner and the confirm dialog)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `src/franklinwh_direct_connect_bridge/static/js/app.js` `toast`, `confirmDialog`, `confirmResolve`, and the toast list and confirm dialog in `templates/index.html` (commit `61af296c7a80a015908cad5327d85bdd8930af0e`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `src/modbus_bridge/ui/index.html` (#96). Rewritten without Alpine.js or Tailwind, in this page's colours. Differences: an error stays until it is closed (Direct Connect's go after 4 s), and Cancel has the focus.
