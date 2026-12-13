@@ -35,3 +35,22 @@ Status lines ("Now …", "Shares its connection with …") and the "start the br
 3. Real phones and Safari.
 
 ## Results
+
+1. `tests/test_ui_nav.py` (the tips' behaviour, via `check_help`) and `tests/test_ui_actions.py` (each moved text in its tip, word for word; the status line still in view): 15 passed across both files.
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | tips always open | help tips open and close |
+   | no hover | help tips open and close |
+   | a click while hovering closes it | help tips open and close |
+   | closed by a redraw | help tips open and close |
+   | a click outside does not close | help tips open and close |
+   | Escape does not close | help tips open and close |
+   | no phone strip | help tips open and close (outside the screen) |
+   | the Theme text changed | each moved explanation is in its tip |
+
+3. Full suite 836 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 159334d against the emulator (2026-12-13): **49/49**.
+5. By eye, against the emulator (nothing sent): at 1440 px dark, hovering the Modbus client's (?) shows the tip below it; at 390 px light, a tap shows it as a strip above the bottom bar; no sideways scroll.
+6. G1 (the VM) not run: the page only; it runs in the next release's gate.
