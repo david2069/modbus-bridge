@@ -14,6 +14,7 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Changed
 
+- On the Settings tab, the explanations under Allow writes, MQTT, Navigation and Theme are behind a small **(?)** beside each: hover over it with a mouse, or tap it on a phone. The Modbus client has one too, saying what Pause does. Nothing was removed (#98).
 - The Settings tab is in sub-tabs instead of one long page: **Writes**, **Modbus client**, **MQTT**, **Write list** and **This browser**. The browser remembers the one you had open. Nothing in them has changed (#92).
 - The device list in the top bar is shown when there is only one device too, so you can see which device the page is showing and its state (#90).
 
