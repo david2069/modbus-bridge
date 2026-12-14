@@ -28,7 +28,7 @@ LABELS = {
     "battery_reserve_self",
     "battery_reserve_tou",
     "battery_inverter_state",  # N9
-    "grid_connection_status",  # N10
+    "agate_status",  # N10 (#105: was grid_connection_status)
     "battery_power_fine",  # N11
     "battery_charge_rating",  # R3
     "battery_discharge_rating",
@@ -103,7 +103,7 @@ def test_r3_ratings(raw: int, watts: int) -> None:
 )
 def test_r4_grid_status(code: int, status: str | None) -> None:
     quirks = found()
-    assert run(quirks, raw__grid_status=code)["grid_connection_status"].value == status
+    assert run(quirks, raw__grid_status=code)["agate_status"].value == status
     assert ("fwh-n10-r4" in quirks.engine.errors) is (status is None)
 
 
@@ -181,7 +181,7 @@ def test_0xffff_gives_no_value_on_load_and_reserves() -> None:
         ("pv_local_installed", "solar_local_installed"),
         ("pv_remote_installed", "solar_remote_installed"),
         ("operating_mode", "battery_operating_mode"),
-        ("grid_status", "grid_connection_status"),
+        ("grid_status", "agate_status"),
     ],
 )
 def test_no_value_on_flags_mode_and_status_gives_no_label(reading: str, label: str) -> None:

@@ -221,7 +221,7 @@ The FranklinWH sources are from franklinwh-modbus's published documentation.
 | N7 | `battery_operating_mode` | Self-consumption, time of use, backup, … | 15507: 1 emergency backup, 2 self-consumption, 3 time of use |
 | N8 | `battery_reserve_active`, `_self`, `_tou` | Reserve SoC, % | 16001, 15508, 15509 |
 | N9 | `battery_inverter_state` | Idle, charging, discharging, fault, … | Not yet defined. hilman2 derives it from M714 DCW and M701 InvSt |
-| N10 | `grid_connection_status` | On-grid, off-grid, restarting, dispatch active, … | 15016 (values seen at one site only, unconfirmed) |
+| N10 | `agate_status` (was `grid_connection_status`, #105) | On-grid, off-grid, restarting, dispatch active, … | 15016 (values seen at one site only, unconfirmed) |
 | N11 | `battery_power_fine` | Battery power at 1 W resolution | 15013, negative = charging |
 
 Each label with a fixed set of values (N7, N9, N10) carries a plain-English description for each value.
@@ -247,7 +247,7 @@ Examples taken from the FranklinWH quirks:
 | R1 | `battery_inverter_state` | Idle if InvSt is in {0, 1, 6, 7}. Otherwise charging if DCW < −band, discharging if DCW > band, else idle (hilman2) |
 | R2 | `home_load_power` | 16000 once it has shown a value that is not a multiple of `coarse_step_w`; until then 15506 (hilman2) |
 | R3 | M702 charge/discharge rating | If 0 < value < `rating_min_plausible_w`, then value × `rating_scale_fix` (hilman2; seen on an aGate X with 2 aPower 2) |
-| R4 | `grid_connection_status` | Lookup table on 15016 |
+| R4 | `agate_status` | Lookup table on 15016 |
 | R5 | `battery_operating_mode` | Lookup table on 15507 |
 
 ## 4. Makers
