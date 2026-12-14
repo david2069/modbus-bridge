@@ -652,7 +652,8 @@ const DASH = [
     { label: "Total Solar", key: "label.solar_total_power", tile: "solar" },
     { label: "Home Load", key: "label.home_load_power" },
     { label: "Grid Power", key: "701.W", tile: "grid_power" },
-    { label: "Grid Status", key: "701.DERMode", tile: "grid_mode" },
+    // Grid Status (#108): SunSpec 701 ConnSt first; DERMode only on a device without ConnSt (the aGate's is hidden, fwh-q-dermode).
+    { label: "Grid Status", keys: ["701.ConnSt", "701.DERMode"], tile: "grid_mode" },
     { label: "Inverter State", key: "701.InvSt", tile: "inverter" } ] },
 ];
 
@@ -790,7 +791,7 @@ function tileColour(tile, key) {
   if (tile === "solar") return n > 0 ? "warn" : "muted";
   if (tile === "soc") return n >= 80 ? "ok" : n >= 30 ? "cyan" : n >= 15 ? "warn" : "bad";
   if (tile === "battery_state") { const s = t.toLowerCase(); return s.includes("discharg") ? "warn" : s.includes("charg") ? "ok" : "muted"; }
-  if (tile === "grid_mode") return t.includes("Forming") ? "warn" : "ok";
+  if (tile === "grid_mode") return t === "Disconnected" ? "bad" : t.includes("Forming") ? "warn" : "ok";
   if (tile === "inverter") return t === "Running" ? "ok" : t === "Fault" ? "bad" : "warn";
   return null;
 }
@@ -1228,7 +1229,10 @@ function renderDevices() {
     return el("span", null, el("span", { class: "k" }, lbl, tag(key)),
       el("span", { class: "pill " + (parts ? cls : ""), title: sourceText(key) }, parts ? parts[0] : "—"));
   };
-  const g = gridMode(), inv = valueParts("701.InvSt");
+  const inv = valueParts("701.InvSt");
+  // The Grid pill (#108): 701 ConnSt, as the Grid Status tile; DERMode only without it. The SunSpec button names which.
+  const gridKey = pointOf("701.ConnSt") ? "701.ConnSt" : "701.DERMode";
+  const g = valueParts(gridKey);
   box.classList.toggle("is-stale", offline);
   box.replaceChildren(
     el("span", null, el("span", { class: "k" }, "Viewing"), el("span", { class: "id" }, d.id), " ",
@@ -1238,7 +1242,7 @@ function renderDevices() {
     // SoC, not firmware, as FranklinWH Modbus Bridge (its #258); firmware is in the Explorer (model 1).
     kv("SoC", numOf("713.SoC") === null ? null : `${numOf("713.SoC")}%`, "713.SoC"),
     el("span", { class: "pills" },
-      pill("Grid", "701.DERMode", g === "Grid Forming" ? "warn" : "ok"),
+      pill("Grid", gridKey, g && g[0] === "Disconnected" ? "bad" : g && g[0] === "Grid Forming" ? "warn" : "ok"),
       pill("Inverter", "701.InvSt", inv && inv[0] === "Running" ? "ok" : inv && inv[0] === "Fault" ? "bad" : "warn")),
     ...(why && !offline ? [el("div", { class: "why" }, why)] : []));
 }
