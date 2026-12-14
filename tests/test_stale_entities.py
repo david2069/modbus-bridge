@@ -79,3 +79,14 @@ def test_snapshot_removes_stale_entities() -> None:
     assert PUBLISHER.discovery(LIVE).topic in mqtt.retained
     assert mqtt.retained[other_topic] == other_payload
     assert mqtt.retained[PUBLISHER.availability_topic] == "online"
+
+
+def test_the_renamed_agate_status_removes_the_old_entity() -> None:
+    """#105: grid_connection_status became agate_status. After the upgrade the old entity
+    is still retained in the broker; the first snapshot removes it, and keeps the new one."""
+    old = point("label.grid_connection_status", "dispatch_active")
+    new = point("label.agate_status", "dispatch_active")
+    [(unique_id, messages)] = PUBLISHER.stale(retained_for(old, new), {"label.agate_status": new})
+    assert unique_id.endswith("label_grid_connection_status")
+    assert PUBLISHER.discovery(old).topic in {m.topic for m in messages}
+    assert all(m.payload == "" for m in messages)
