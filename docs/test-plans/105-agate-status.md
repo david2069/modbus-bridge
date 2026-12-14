@@ -34,4 +34,19 @@ FranklinWH register 15016 was published as `grid_connection_status`, "Grid conne
 
 ## Results
 
-(to be filled in)
+1. Unit tests: `tests/test_franklinwh_set.py` and `tests/test_stale_entities.py`, 51 passed (one new: the renamed entity's old config is removed).
+2. End to end on 2026-12-14, emulator, scratch broker amqtt 0.12.2 on 127.0.0.1:18830:
+   - `main` (0a72edb, run from a git worktree): "Snapshot: 453 points"; the broker kept `homeassistant/sensor/modbus_bridge_<serial>_label_grid_connection_status/config` (name "Grid connection status", enum with the four values), its state `on_grid` and availability `online`.
+   - This branch on the same broker: "Snapshot: 453 points", then "Removed stale entity modbus_bridge_<serial>_label_grid_connection_status from Home Assistant". Retained after: `…_label_agate_status` config (name "aGate status", the same four values), state `on_grid`, availability `online`; nothing left under `grid_connection_status`. The API's `label.agate_status` reads `on_grid`.
+3. Mutation check:
+
+   | Broken | Failed |
+   |---|---|
+   | the old name back in the quirk set | 7 in `test_franklinwh_set.py` |
+   | the stale clean-up switched off | the renamed-entity test |
+
+4. Full suite 840 passed; ruff clean; mkdocs `--strict` built.
+5. G1s on 149ef08 against the emulator: **50/50**.
+6. G1 on 149ef08 (the VM: HAOS 18.4, Core 2026.12.0, Supervisor 2026.12.2, aarch64), fresh install, the emulator as the device: **58/58**. Afterwards Home Assistant had `sensor.<device>_agate_status` (friendly name "… aGate status") and no `…grid_connection_status` entity. Both read unavailable only because the gate leaves the add-on stopped.
+7. Three earlier G1 tries that day did not count: Home Assistant was still booting; the add-on's port forward (18180) had not been added; and the add-on was still pinned to 90753f1 (0.3.0), so the old page was tested. The last of these is a gate defect, filed as #106.
+8. Not covered: an existing Home Assistant's automations that use the old entity; the CHANGELOG tells users to change them.
