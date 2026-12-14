@@ -30,4 +30,17 @@ DERMode stays hidden on the aGate: its SunSpec profile lists it as not implement
 
 ## Results
 
-(to be filled in)
+1. `tests/test_ui_grid.py`: 3 passed.
+2. Mutation check, each alone, the page restored after:
+
+   | Broken | Failed |
+   |---|---|
+   | the pill from DERMode only (as before) | ConnSt shown; ConnSt wins |
+   | the tile from DERMode only (as before) | ConnSt shown; ConnSt wins |
+   | the pill from ConnSt only (DERMode lost for other devices) | DERMode still shows |
+   | Disconnected not red | ConnSt wins |
+
+3. Full suite 843 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 8a3e6a4 against the emulator (2026-12-14): **50/50**.
+5. Looked at by eye against the emulator (an aGate X, DERMode hidden): at 1440 px and 390 px the device bar shows "Grid Connected" (green) before "Inverter Running", and Live Points shows "Grid Status: Connected". Before this change both were missing.
+6. G1 (the VM) not run: the page only; it runs in the next release's gate.
