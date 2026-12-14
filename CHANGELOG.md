@@ -8,6 +8,7 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Added
 
+- **Pause**, **Resume now** and **Restart** on the web page show a dialog with each step and a seconds counter, and say they worked only when the device's state shows it: paused, or answering again. After 60 seconds the dialog says plainly that it was not confirmed, with the device's state; **Try again** sends it again. Before, a toast said "restarted" even when the device did not answer (#100).
 - The web page asks before it changes **Allow writes**, pauses or restarts the Modbus client: **Cancel**, Escape or a click outside does nothing. Each action's result shows in the corner; a success goes after 4 seconds, an error stays until you close it (#96).
 - A link can open a tab, or one part of Settings: `/ui#settings/mqtt`, `/ui#logs` (#92).
 - The web page's top bar names the open tab, and has **Refresh** (fetch now, instead of waiting for the device's interval) and a switch between dark and light. Until you use the switch, the page follows your device's light or dark setting, as before. Settings → This browser → **Theme** goes back to that (**System**). The choice is kept in the browser (#90).
