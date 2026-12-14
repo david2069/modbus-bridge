@@ -39,4 +39,21 @@ Step 6, item I of the UI alignment. Approved by the owner on 2026-12-14.
 
 ## Results
 
-(to be filled in)
+1. `tests/test_ui_nav.py`: 9 passed (the 8 before, plus Customise).
+2. Mutation check, each alone, the page restored after; each failed the Customise check:
+
+   | Broken |
+   |---|
+   | a hidden card still drawn |
+   | the order not applied |
+   | the choice not kept |
+   | the top bar choice not applied |
+   | Reset keeps the choice |
+   | the device and connection status can be unticked |
+   | no message when every card is hidden |
+   | the first Up not disabled |
+
+3. Full suite 839 passed; ruff clean; mkdocs `--strict` built.
+4. G1s on 363a553 against the emulator (2026-12-14): **50/50**, including the new check.
+5. Looked at by eye against the emulator, at 1440 px and 390 px: the dialog fits (it scrolls inside on a short screen), Battery hidden and Power History before Live Points on the Dashboard, SunSpec gone from the top bar, no sideways scroll. The first Up and last Down were disabled but looked the same as the others; they are now faded.
+6. G1 (the VM) not run: the page only; it runs in the next release's gate.
