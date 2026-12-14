@@ -378,6 +378,18 @@
   .progress #progress-result.warn, .progress #progress-result.fail { border-left: 4px solid var(--bad); }
   .progress .actions { align-items: center; }
   .progress #progress-time { margin-right: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  /* Customise (#103), after franklinwh-direct-connect-bridge aa3c0c4 static/js/app.js dashCard*,
+     topbar* and the customise dialog in templates/index.html (MIT). */
+  .cust-hidden { display: none !important; }
+  .customise .box { max-width: 480px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+  .customise .body { overflow-y: auto; padding: 4px 18px 12px; }
+  .customise h3 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .customise ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .customise li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .customise li label { flex: 1; display: flex; gap: 8px; align-items: center; }
+  .customise li.locked label { color: var(--muted); }
+  .customise li button { padding: 2px 8px; }
+  .customise .actions { justify-content: space-between; }
 </style>
 <script>
   try { const t = localStorage.getItem("modbus-bridge-theme");
@@ -464,6 +476,18 @@
     <h2 id="confirm-title"></h2>
     <p id="confirm-msg"></p>
     <div class="actions"><button type="button" id="confirm-cancel">Cancel</button><button type="button" id="confirm-ok">OK</button></div>
+  </div>
+</div>
+<div class="confirm customise hidden" id="customise">
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="customise-title">
+    <h2 id="customise-title">Customise</h2>
+    <div class="body">
+      <h3>Dashboard cards</h3>
+      <ul id="customise-cards"></ul>
+      <h3>Top bar</h3>
+      <ul id="customise-topbar"></ul>
+    </div>
+    <div class="actions"><button type="button" id="customise-reset">Reset</button><button type="button" id="customise-done">Done</button></div>
   </div>
 </div>
 <div class="confirm progress hidden" id="progress">
@@ -855,7 +879,7 @@ function renderDashboard() {
         : "No reading yet. The bridge keeps retrying."),
       why ? el("div", { class: "small" }, why) : null));
   }
-  const cards = DASH.map((card) => {
+  const drawn = DASH.map((card) => {
     // A row with several keys reads the first the device has; the SunSpec button shows which.
     const rows = card.rows.map((r) => (r.keys ? { ...r, key: r.keys.find((k) => pointOf(k) !== undefined) } : r)).filter(present);
     if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
@@ -863,11 +887,19 @@ function renderDashboard() {
       card.acType ? el("span", { class: "sub-title" }, ` (${acType()})`) : null);
     // FranklinWH Modbus Bridge greys these cards; we grey Live Points too, so "Charging" never reads as now (rule 8).
     const stale = offline && card.id !== "lifetime";
-    return el("div", { class: "card" + (card.wide ? " wide" : "") + (stale ? " is-stale" : "") },
+    return el("div", { class: "card" + (card.wide ? " wide" : "") + (stale ? " is-stale" : ""), "data-card": card.id },
       stale ? el("div", { class: "stale-note" }, lastGoodText()) : null, title, cardBody(card, rows));
   }).filter(Boolean);
-  if (!cards.length) return [el("p", { class: "small" }, "None of the dashboard's points are on this device. The Explorer tab lists what it has.")];
-  cards.push(historyCard());
+  if (!drawn.length) return [el("p", { class: "small" }, "None of the dashboard's points are on this device. The Explorer tab lists what it has.")];
+  drawn.push(historyCard());
+  const cards = drawn.filter((c) => !dashHidden().includes(c.dataset.card));
+  // In this browser's order (#103).
+  const order = dashOrder();
+  cards.sort((a, b) => order.indexOf(a.dataset.card) - order.indexOf(b.dataset.card));
+  if (!cards.length) {
+    out.push(el("p", { class: "small" }, "Every card is hidden in this browser. Settings → This browser → Customise… shows them again."));
+    return out;
+  }
   out.push(el("div", { class: "dash" }, cards));
   return out;
 }
@@ -1084,7 +1116,7 @@ function historyCard() {
     })));
   const expand = el("button", { type: "button", class: "ctl", title: "Expand chart" }, "Expand");
   expand.addEventListener("click", openBigChart);
-  historyEl = el("div", { class: "card wide history" },
+  historyEl = el("div", { class: "card wide history", "data-card": "history" },
     el("div", { class: "head" }, el("div", { class: "card-label" }, "Power History"),
       el("span", { class: "ctl range", title: "Samples kept in this page: the last 180 readings. Longer ranges need stored history." }, "Live"),
       ok ? [overlays, exportMenu(), expand] : null),
@@ -1978,6 +2010,8 @@ function renderNavLayout() {
     ...Object.entries(THEMES).map(([k, label]) => el("option", { value: k }, label)));
   theme.value = themeChoice();
   theme.addEventListener("change", () => setTheme(theme.value));
+  const customise = el("button", { type: "button", id: "customise-open" }, "Customise…");
+  customise.addEventListener("click", openCustomise);
   return [
     el("h3", null, "This browser"),
     el("div", { class: "setting" }, el("label", { for: "nav-layout" }, "Navigation"),
@@ -1985,8 +2019,94 @@ function renderNavLayout() {
     el("div", { class: "setting" }, el("label", { for: "theme-pick" }, "Theme"),
       help("theme", "System follows this device's light or dark setting. The switch in the top bar picks Dark or Light. "
         + "Kept in this browser only."), theme),
+    el("div", { class: "setting" }, el("label", { for: "customise-open" }, "Customise"),
+      help("customise", "Which Dashboard cards show and in what order, and which top bar items show. "
+        + "The device and the connection status always show. Kept in this browser only."), customise),
   ];
 }
+
+// Customise (#103), as franklinwh-direct-connect-bridge aa3c0c4 static/js/app.js (dashCardList,
+// dashOrder, toggleDashCard, moveDashCard, resetDashCards, topbarShow; MIT): which Dashboard
+// cards show and in what order, and which top bar items show, kept in this browser. Everything
+// shows by default. The device and the connection status are always shown, as Direct Connect's
+// gateway and connection chips; sidebar tabs are not offered, so no tab can disappear.
+const DASH_KEY = "modbus-bridge-dash", TOPBAR_KEY = "modbus-bridge-topbar";
+const CARD_LIST = () => [...DASH.map((c) => [c.id, c.title]), ["history", "Power History"]];
+const TOPBAR_ITEMS = [["dots", "Power dots"], ["sources", "SunSpec button"], ["fetched", "Fetched time"],
+                      ["refresh", "Refresh button"], ["theme", "Theme switch"]];
+const TOPBAR_LOCKED = ["Device", "Connection status"];
+function loadPref(key) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === "object" ? v : {}; }
+  catch (e) { return {}; }
+}
+function savePref(key, v) {
+  try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* this page view only */ }
+}
+let dashPref = loadPref(DASH_KEY), topbarPref = loadPref(TOPBAR_KEY);
+const dashHidden = () => (Array.isArray(dashPref.hidden) ? dashPref.hidden : []);
+/** The cards' order: the saved one, cards it does not name after it in their usual place. */
+function dashOrder() {
+  const known = CARD_LIST().map(([id]) => id);
+  const saved = (Array.isArray(dashPref.order) ? dashPref.order : []).filter((id) => known.includes(id));
+  return [...new Set([...saved, ...known])];
+}
+function toggleDashCard(id, show) {
+  const hidden = dashHidden().filter((x) => x !== id);
+  dashPref = { ...dashPref, hidden: show ? hidden : [...hidden, id] };
+  savePref(DASH_KEY, dashPref); drawCustomise(); render();
+}
+function moveDashCard(id, by) {
+  const order = dashOrder(), i = order.indexOf(id), j = i + by;
+  if (i < 0 || j < 0 || j >= order.length) return;
+  [order[i], order[j]] = [order[j], order[i]];
+  dashPref = { ...dashPref, order };
+  savePref(DASH_KEY, dashPref); drawCustomise(); render();
+}
+const topbarHidden = () => (Array.isArray(topbarPref.hidden) ? topbarPref.hidden : []);
+function applyTopbar() {
+  for (const [id] of TOPBAR_ITEMS) $(id).classList.toggle("cust-hidden", topbarHidden().includes(id));
+}
+function toggleTopbar(id, show) {
+  const hidden = topbarHidden().filter((x) => x !== id);
+  topbarPref = { hidden: show ? hidden : [...hidden, id] };
+  savePref(TOPBAR_KEY, topbarPref); applyTopbar(); drawCustomise();
+}
+function resetCustomise() {
+  dashPref = {}; topbarPref = {};
+  try { localStorage.removeItem(DASH_KEY); localStorage.removeItem(TOPBAR_KEY); } catch (e) { /* none kept */ }
+  applyTopbar(); drawCustomise(); render();
+}
+function drawCustomise() {
+  const titles = Object.fromEntries(CARD_LIST()), order = dashOrder(), hidden = dashHidden();
+  $("customise-cards").replaceChildren(...order.map((id, i) => {
+    const box = el("input", { type: "checkbox", id: "cust-card-" + id });
+    box.checked = !hidden.includes(id);
+    box.addEventListener("change", () => toggleDashCard(id, box.checked));
+    const up = el("button", { type: "button", "aria-label": `Move ${titles[id]} up`, disabled: i === 0 }, "↑");
+    up.addEventListener("click", () => moveDashCard(id, -1));
+    const down = el("button", { type: "button", "aria-label": `Move ${titles[id]} down`, disabled: i === order.length - 1 }, "↓");
+    down.addEventListener("click", () => moveDashCard(id, 1));
+    return el("li", { "data-card": id }, el("label", null, box, titles[id]), up, down);
+  }));
+  $("customise-topbar").replaceChildren(
+    ...TOPBAR_LOCKED.map((label) => el("li", { class: "locked" },
+      el("label", null, el("input", { type: "checkbox", checked: true, disabled: true }), label + " (always shown)"))),
+    ...TOPBAR_ITEMS.map(([id, label]) => {
+      const box = el("input", { type: "checkbox", id: "cust-top-" + id });
+      box.checked = !topbarHidden().includes(id);
+      box.addEventListener("change", () => toggleTopbar(id, box.checked));
+      return el("li", { "data-item": id }, el("label", null, box, label));
+    }));
+}
+function openCustomise() { drawCustomise(); $("customise").classList.remove("hidden"); $("customise-done").focus(); }
+function closeCustomise() { $("customise").classList.add("hidden"); }
+$("customise-done").addEventListener("click", closeCustomise);
+$("customise-reset").addEventListener("click", resetCustomise);
+$("customise").addEventListener("click", (e) => { if (e.target.id === "customise") closeCustomise(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("customise").classList.contains("hidden")) closeCustomise();
+});
+applyTopbar();
 
 // The icon rail (#84). As franklinwh-direct-connect-bridge 4843cf2 static/js/app.js
 // (setSidebar, initSidebar; MIT): the logo, Collapse and Expand switch it; it is kept in this

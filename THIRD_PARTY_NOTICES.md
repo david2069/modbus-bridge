@@ -121,3 +121,10 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Paths: `src/franklinwh_direct_connect_bridge/static/js/app.js` `trackCommand`, `cmdProgress`, `closeCmdProgress`, `retryCommand` (commit `aa3c0c4196bbd12b558f7d984901435542851481`)
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/ui/index.html` (#100): one line per step, a seconds counter, a time limit that is reported as not confirmed, Try again only on a press, and the result as a toast when closed early. Rewritten without Alpine.js, in this page's colours and in the confirm dialog's box. Differences: done means the device's state from `/devices` (live, or paused), not an aGate read-back; the limit is 60 s; the note shows the device's state while waiting.
+
+## 17. franklinwh-direct-connect-bridge (Customise: the Dashboard cards and the top bar)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `src/franklinwh_direct_connect_bridge/static/js/app.js` `dashCardDefaults`, `dashCardList`, `dashOrder`, `toggleDashCard`, `moveDashCard`, `resetDashCards`, `_topbarDefaults`, `topbarShow`, and the customise dialog in `templates/index.html` (commit `aa3c0c4196bbd12b558f7d984901435542851481`)
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `src/modbus_bridge/ui/index.html` (#103): cards shown or hidden and moved up or down, top bar items shown or hidden, the device and connection status locked, kept per browser, Reset. Rewritten without Alpine.js, in this page's colours and the confirm dialog's box. Differences: opened from Settings → This browser; no sidebar part (no tab can be hidden); top bar items are shown or hidden, not reordered.
