@@ -16,6 +16,7 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ### Changed
 
+- The Dashboard's **Grid** pill and Live Points' **Grid Status** now show **Connected** or **Disconnected** from SunSpec `701.ConnSt`, so they appear on a FranklinWH aGate too, where they were missing. A device without that point still shows its grid mode from `701.DERMode`, as before (#108).
 - **Home Assistant:** the FranklinWH sensor "Grid connection status" is now **"aGate status"** (`label.agate_status`; was `label.grid_connection_status`). Its values also say when a power dispatch is active or the aGate is restarting, so it was not only the grid connection. Its values are unchanged. The old entity is removed from Home Assistant at the bridge's first start after the upgrade; **change any automation or dashboard that used it** to the new entity (#105).
 - On the Settings tab, the explanations under Allow writes, MQTT, Navigation and Theme are behind a small **(?)** beside each: hover over it with a mouse, or tap it on a phone. The Modbus client has one too, saying what Pause does. Nothing was removed (#98).
 - The Settings tab is in sub-tabs instead of one long page: **Writes**, **Modbus client**, **MQTT**, **Write list** and **This browser**. The browser remembers the one you had open. Nothing in them has changed (#92).
