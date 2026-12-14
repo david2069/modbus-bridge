@@ -103,6 +103,14 @@ def test_settings_has_sub_tabs_kept_and_linked(browser) -> None:
     assert len(checks) == 1
 
 
+def test_customise_cards_and_top_bar(browser) -> None:
+    checks = run_checks(
+        browser, lambda b, check: browser_pass.check_customise(b, f"{ORIGIN}/ui", TOKEN, check)
+    )
+    assert [c["check"] for c in checks if not c["ok"]] == [], checks
+    assert len(checks) == 1
+
+
 def test_help_tips_open_and_close(browser) -> None:
     checks = run_checks(
         browser, lambda b, check: browser_pass.check_help(b, f"{ORIGIN}/ui", TOKEN, check)

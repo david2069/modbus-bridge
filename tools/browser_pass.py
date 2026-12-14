@@ -338,6 +338,104 @@ def check_confirm(b, url: str, token: str, check) -> None:
     )
 
 
+CARD_ORDER = ["flow", "ac", "soc", "solar", "battery", "lifetime", "live", "history"]
+TOPBAR = ["dots", "sources", "fetched", "refresh", "theme"]
+
+
+def check_customise(b, url: str, token: str, check) -> None:
+    """Customise (#103): hide a card, move Power History up, hide Refresh and SunSpec; kept
+    after a reload; Reset brings back today's page; every card hidden says how to undo it.
+    Only this browser context's storage changes; nothing is sent to the bridge."""
+
+    def cards(pg) -> list[str]:
+        open_tab(pg, "dashboard")
+        pg.wait_for_selector("#panel > *")
+        return pg.eval_on_selector_all(
+            "#panel .dash > [data-card]", "e => e.map(c => c.dataset.card)"
+        )
+
+    def shown(pg) -> list[str]:
+        return pg.evaluate(
+            "ids => ids.filter(i =>"
+            " getComputedStyle(document.getElementById(i)).display !== 'none')",
+            ["device-select", "conn", *TOPBAR],
+        )
+
+    def open_dialog(pg) -> None:
+        open_settings(pg, "browser")
+        pg.locator("#customise-open").click()
+
+    ctx, pg = _page(b, url, token)
+    sent: list[str] = []
+    pg.on("request", lambda r: sent.append(r.url) if r.method in ("POST", "PUT") else None)
+    before = cards(pg)
+    hide = next(c for c in before if c != "history")
+    open_dialog(pg)
+    seen = {
+        "listed": pg.eval_on_selector_all("#customise-cards li", "e => e.map(l => l.dataset.card)"),
+        "items": pg.eval_on_selector_all(
+            "#customise-topbar li[data-item]", "e => e.map(l => l.dataset.item)"
+        ),
+        "locked": pg.locator("#customise-topbar li.locked input:disabled:checked").count(),
+        "all ticked": pg.locator("#customise input[type=checkbox]:not(:checked)").count() == 0,
+        "ends disabled": [
+            pg.locator("#customise-cards li").first.locator("button").first.is_disabled(),
+            pg.locator("#customise-cards li").last.locator("button").last.is_disabled(),
+        ],
+    }
+    pg.locator(f"#cust-card-{hide}").uncheck()
+    pg.get_by_role("button", name="Move Power History up").click()
+    pg.locator("#cust-top-refresh").uncheck()
+    pg.locator("#cust-top-sources").uncheck()
+    pg.keyboard.press("Escape")
+    seen["closed by Escape"] = not pg.locator("#customise").is_visible()
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    moved = CARD_ORDER[:6] + ["history", "live"]
+    seen["kept order"] = cards(pg) == [c for c in moved if c in before and c != hide]
+    seen["kept top bar"] = shown(pg)
+    open_dialog(pg)
+    pg.locator("#customise-reset").click()
+    pg.mouse.click(5, 5)  # outside the box
+    seen["closed by a click outside"] = not pg.locator("#customise").is_visible()
+    seen["reset cards"] = cards(pg) == before
+    seen["reset top bar"] = shown(pg)
+    seen["reset kept"] = pg.evaluate(
+        "() => ['modbus-bridge-dash', 'modbus-bridge-topbar'].map(k => localStorage.getItem(k))"
+    )
+    pg.evaluate(
+        "ids => localStorage.setItem('modbus-bridge-dash', JSON.stringify({hidden: ids}))",
+        CARD_ORDER,
+    )
+    pg.reload()
+    pg.wait_for_selector("#panel > *")
+    cards(pg)
+    seen["all hidden says so"] = "Customise" in pg.text_content("#panel")
+    seen["sent"] = sent
+    ctx.close()
+    check(
+        "customise: cards and top bar hidden and moved, kept, Reset",
+        seen
+        == {
+            "listed": CARD_ORDER,
+            "items": TOPBAR,
+            "locked": 2,
+            "all ticked": True,
+            "ends disabled": [True, True],
+            "closed by Escape": True,
+            "kept order": True,
+            "kept top bar": ["device-select", "conn", "dots", "fetched", "theme"],
+            "closed by a click outside": True,
+            "reset cards": True,
+            "reset top bar": ["device-select", "conn", *TOPBAR],
+            "reset kept": [None, None],
+            "all hidden says so": True,
+            "sent": [],
+        },  # fmt: skip
+        json.dumps(seen),
+    )
+
+
 NAV_HELP = "Auto shows the bottom bar on phones and the sidebar on wider screens."
 
 
@@ -486,6 +584,7 @@ def run(base: str, out: pathlib.Path, check, token: str = "") -> None:
                 check_settings(b, url, token, check)
                 check_confirm(b, url, token, check)
                 check_help(b, url, token, check)
+                check_customise(b, url, token, check)
             ctx.close()
         b.close()
     (out / "browser-console.log").write_text("\n".join(console) + "\n")
