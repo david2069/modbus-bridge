@@ -55,5 +55,5 @@ Step 6, item I of the UI alignment. Approved by the owner on 2026-12-14.
 
 3. Full suite 839 passed; ruff clean; mkdocs `--strict` built.
 4. G1s on 363a553 against the emulator (2026-12-14): **50/50**, including the new check.
-5. Looked at by eye against the emulator, at 1440 px and 390 px: the dialog fits (it scrolls inside on a short screen), Battery hidden and Power History before Live Points on the Dashboard, SunSpec gone from the top bar, no sideways scroll. The first Up and last Down were disabled but looked the same as the others; they are now faded.
+5. Looked at by eye against the emulator, at 1440 px and 390 px: the dialog fits (a shorter screen than 844 px, where it should scroll inside, was not tried), Battery hidden and Power History before Live Points on the Dashboard, SunSpec gone from the top bar, no sideways scroll. The first Up and last Down were disabled but looked the same as the others; they are now faded.
 6. G1 (the VM) not run: the page only; it runs in the next release's gate.
