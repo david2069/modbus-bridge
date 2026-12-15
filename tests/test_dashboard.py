@@ -1,4 +1,5 @@
-"""The dashboard's cards name only points that exist: a SunSpec point or a FranklinWH label."""
+"""The dashboard's cards name only points that exist: a SunSpec point, or a FranklinWH label or
+raw reading."""
 
 import json
 import re
@@ -14,7 +15,7 @@ def dashboard_keys() -> set[str]:
     # "reserve" is reserveKey(): one of the reserve labels, found below.
     keys = set(re.findall(r'(?:key|ring): "([^"]+)"', block)) - {"reserve"}
     code = PAGE[start : PAGE.index("function table(headers")]
-    keys |= set(re.findall(r'"(label\.[a-z_0-9]+)"', code))
+    keys |= set(re.findall(r'"((?:label|raw)\.[a-z_0-9]+)"', code))
     keys |= set(re.findall(r'"(\d{1,3}\.[A-Za-z][A-Za-z0-9_]*)"', code))
     return keys
 
@@ -26,7 +27,9 @@ def sunspec_points(model: str) -> set[str]:
 
 def labels() -> set[str]:
     data = json.loads((PKG / "quirk_sets" / "franklinwh.json").read_text())
-    return {"label." + rule["output"] for rule in data["rules"]}
+    return {"label." + rule["output"] for rule in data["rules"]} | {
+        "raw." + reading["name"] for reading in data["readings"]
+    }
 
 
 def test_every_dashboard_key_exists() -> None:
@@ -35,7 +38,7 @@ def test_every_dashboard_key_exists() -> None:
     known = labels()
     missing = []
     for key in keys:
-        if key.startswith("label."):
+        if key.startswith(("label.", "raw.")):
             ok = key in known
         else:
             model, name = key.split(".", 1)

@@ -639,6 +639,17 @@ const DASH = [
     { label: "Available", key: "713.WHAvail" }, { label: "Rated", key: "713.WHRtg" },
     { label: "Max Charge", key: "702.WChaRteMaxRtg" }, { label: "Max Discharge", key: "702.WDisChaRteMaxRtg" },
     { label: "Ambient", key: "701.TmpAmb" }, { label: "Cabinet", key: "701.TmpCab" } ] },
+  // Battery Dispatch (#110): what drives the battery, from the FranklinWH set's N12 (17022, M704 WSetEna, 15016),
+  // and each active path's command in Direct Connect's words. 17023-17027 keep the last command after a
+  // dispatch ends, so they show only while 17022 DispEna is 1; M704's only while WSetEna is 1.
+  { id: "dispatch", title: "Battery Dispatch", type: "pairs", oneColumn: true, needs: "label.battery_dispatch", rows: [
+    { label: "Dispatch", key: "label.battery_dispatch", kind: "dispatch" },
+    { label: "Modbus extensions", key: "raw.disp_ena", when: () => rawOf("raw.disp_ena") === 1, text: () => extCommand(),
+      from: ["raw.disp_mod", "raw.disp_w", "raw.disp_soc"] },
+    { label: "Time limit (as set)", key: "raw.disp_timeout", when: () => rawOf("raw.disp_ena") === 1 },
+    { label: "Modbus SunSpec", key: "704.WSetEna", when: () => rawOf("704.WSetEna") === 1, text: () => sunspecCommand(),
+      from: ["704.WSetMod", "704.WSet", "704.WSetPct"] },
+    { label: "aGate status", key: "label.agate_status" } ] },
   { id: "lifetime", title: "Lifetime Energy", type: "list", mwh: true, rows: [
     { label: "Solar PV Total", key: "label.solar_energy_total", tint: "solar" },
     { label: "Discharged", key: "714.DCWhInj", tint: "ok" },
@@ -726,6 +737,26 @@ function gridMode() {
   if (bits & 1) return "Grid Following";
   return null;
 }
+/* Battery Dispatch (#110): N12's values in Direct Connect's words (franklinwh-direct-connect-bridge
+   battery_control.py source_text, app.js remoteForceText, 739fe95); 17023 DispMod (franklinwh-modbus
+   registers/franklinwh_17000.json, 1e518ab); M704's sign, > 0 discharging (franklinwh-modbus dispatch_source, b162afa). */
+const DISPATCH_TEXT = { none: "None", force_extensions: "Force (Modbus extensions)", force_sunspec: "Force (Modbus SunSpec)",
+                        force_both: "Force (Modbus SunSpec and Modbus extensions)",
+                        source_unknown: "Dispatch active (source unknown)", unknown: "Not known (a register could not be read)" };
+const DISP_MOD = { 0: "Mode not set", 1: "Force Charge", 2: "Force Discharge", 3: "Standby" };
+/** "Force Charge 5000 W, target 80%": the 17000 command; a part with no value is "—" (rule 8). */
+function extCommand() {
+  const m = rawOf("raw.disp_mod"), w = numOf("raw.disp_w"), soc = numOf("raw.disp_soc");
+  const what = m === null ? "Mode —" : DISP_MOD[m] || `Mode ${m}`;
+  return `${what} ${w === null ? "—" : Math.round(w)} W, target ${soc === null ? "—" : Math.round(soc * 10) / 10}%`;
+}
+/** "Force Discharge 2000 W", or a share of the maximum when WSetMod is not watts. */
+function sunspecCommand() {
+  const watts = rawOf("704.WSetMod") === 1, v = numOf(watts ? "704.WSet" : "704.WSetPct");
+  if (v === null) return "Setpoint —";
+  const amount = watts ? `${Math.abs(Math.round(v))} W` : `${Math.abs(Math.round(v * 10) / 10)}% of maximum power`;
+  return v > 0 ? `Force Discharge ${amount}` : v < 0 ? `Force Charge ${amount}` : `Setpoint ${amount}`;
+}
 /** Text of a value as FranklinWH Modbus Bridge shows it; null when there is none. */
 function valueParts(key, opts = {}) {
   key = realKey(key);
@@ -733,6 +764,9 @@ function valueParts(key, opts = {}) {
   const p = pointOf(key);
   if (!p || noValue(p)) return null;
   const v = p.value, u = (p.units || "").trim();
+  if (key === "label.battery_dispatch") return [DISPATCH_TEXT[v] || `Unknown (${v})`, ""];
+  if (key === "raw.disp_mod") return [DISP_MOD[v] || `Unknown (${v})`, ""];
+  if (key === "raw.disp_timeout" && v === 0xFFFFFFFF) return ["No limit", ""];
   if (typeof v !== "number") {
     const t = words(v);
     return [key === "label.battery_inverter_state" && t === "Idle" ? "Standby" : t, ""];
@@ -795,6 +829,11 @@ function tileColour(tile, key) {
   if (tile === "inverter") return t === "Running" ? "ok" : t === "Fault" ? "bad" : "warn";
   return null;
 }
+/** Battery Dispatch (#110): amber while anything drives the battery. */
+function dispatchColour(key) {
+  const v = rawOf(key);
+  return v === null || v === "unknown" ? "muted" : v === "none" ? "ok" : "warn";
+}
 /** dashboard.html: Battery Status OK green, Warning amber, Error red. */
 function healthColour(key) {
   const parts = valueParts(key);
@@ -814,8 +853,10 @@ function cardBody(card, rows) {
     }));
   }
   if (card.type === "pairs") {
-    return el("div", { class: "pairs" }, rows.map((r) =>
-      el("div", { class: "row" }, label(r), valueEl(r.key, r.kind === "health" ? healthColour(r.key) : null))));
+    return el("div", { class: card.oneColumn ? "rows" : "pairs" }, rows.map((r) =>
+      el("div", { class: "row" }, label(r), r.text
+        ? el("span", { class: "val", title: [r.key, ...r.from].map(sourceText).join("\n") }, r.text())
+        : valueEl(r.key, r.kind === "health" ? healthColour(r.key) : r.kind === "dispatch" ? dispatchColour(r.key) : null))));
   }
   if (card.type === "list") {
     return el("div", { class: "rows" }, rows.map((r) =>
@@ -883,7 +924,9 @@ function renderDashboard() {
   }
   const drawn = DASH.map((card) => {
     // A row with several keys reads the first the device has; the SunSpec button shows which.
-    const rows = card.rows.map((r) => (r.keys ? { ...r, key: r.keys.find((k) => pointOf(k) !== undefined) } : r)).filter(present);
+    if (card.needs && pointOf(card.needs) === undefined) return null;
+    const rows = card.rows.map((r) => (r.keys ? { ...r, key: r.keys.find((k) => pointOf(k) !== undefined) } : r))
+      .filter(present).filter((r) => !r.when || r.when());
     if (!rows.length && !(card.ring && pointOf(card.ring))) return null;
     const title = el("div", { class: "card-label" }, card.title,
       card.acType ? el("span", { class: "sub-title" }, ` (${acType()})`) : null);

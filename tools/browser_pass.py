@@ -338,7 +338,7 @@ def check_confirm(b, url: str, token: str, check) -> None:
     )
 
 
-CARD_ORDER = ["flow", "ac", "soc", "solar", "battery", "lifetime", "live", "history"]
+CARD_ORDER = ["flow", "ac", "soc", "solar", "battery", "dispatch", "lifetime", "live", "history"]
 TOPBAR = ["dots", "sources", "fetched", "refresh", "theme"]
 
 
@@ -391,7 +391,7 @@ def check_customise(b, url: str, token: str, check) -> None:
     seen["closed by Escape"] = not pg.locator("#customise").is_visible()
     pg.reload()
     pg.wait_for_selector("#panel > *")
-    moved = CARD_ORDER[:6] + ["history", "live"]
+    moved = CARD_ORDER[:7] + ["history", "live"]
     seen["kept order"] = cards(pg) == [c for c in moved if c in before and c != hide]
     seen["kept top bar"] = shown(pg)
     open_dialog(pg)

@@ -4,7 +4,7 @@
   "id": "franklinwh",
   "layer": "vendor",
   "match": {"manufacturer": ["FranklinWH", "FranklinWH Technologies Co., Ltd"]},
-  "description": "FranklinWH aGate: extension registers as neutral labels N1-N11 and rules R1-R5 (docs/design.md sections 3 and 3a).",
+  "description": "FranklinWH aGate: extension registers as neutral labels N1-N12 and rules R1-R5 (docs/design.md sections 3 and 3a).",
   "source": "franklinwh-modbus docs/FRANKLINWH_MODBUS_EXTENSIONS.md, commit 0284981 (MIT, Copyright (c) 2026 david2069); Model 1 maker names: 'FranklinWH' on V12R02B60D00, 'FranklinWH Technologies Co., Ltd' on V10R01B04D00 per the reference scan in franklinwh-gateway-emulator tests/data/reference_scan_static_2026-10-07.json, commit 6663383",
   "writes": [
     {"id": "fwh-w-base0", "base": 0,
@@ -67,7 +67,22 @@
      "source": "franklinwh-modbus docs/FRANKLINWH_MODBUS_EXTENSIONS.md, commit 0284981 (MIT); 0xFFFF as no value per franklinwh-modbus-bridge src/franklinwh_bridge/modbus/poller.py, commit f560db9 (MIT)"},
     {"id": "fwh-r-reserve-active", "name": "reserve_active", "address": 16001, "type": "uint16", "units": "%", "unavailable": [65535],
      "reason": "Reserve of the active mode: 100 in Emergency Backup, else 15508 or 15509. Measured on V12R02B60D00. 0xFFFF gives no value.",
-     "source": "franklinwh-modbus docs/FRANKLINWH_MODBUS_EXTENSIONS.md, commit 0284981 (MIT); 0xFFFF as no value per franklinwh-modbus-bridge src/franklinwh_bridge/modbus/poller.py, commit f560db9 (MIT)"}
+     "source": "franklinwh-modbus docs/FRANKLINWH_MODBUS_EXTENSIONS.md, commit 0284981 (MIT); 0xFFFF as no value per franklinwh-modbus-bridge src/franklinwh_bridge/modbus/poller.py, commit f560db9 (MIT)"},
+    {"id": "fwh-r-disp-ena", "name": "disp_ena", "address": 17022, "type": "uint16", "unavailable": [65535], "label": "Dispatch enable (DispEna)",
+     "reason": "17022 DispEna: 0 disabled (the value at rest), 1 enabled; timeout expiry sets it to 0. 0xFFFF gives no value. Read only: this bridge does not write it.",
+     "source": "franklinwh-modbus src/franklinwh_modbus/registers/franklinwh_17000.json, DispEna, commit 1e518ab (MIT, Copyright (c) 2026 david2069). Not documented by FranklinWH; tested there on V12R02B60D00 and V12R02B65D00, one site."},
+    {"id": "fwh-r-disp-mod", "name": "disp_mod", "address": 17023, "type": "uint16", "unavailable": [65535], "label": "Dispatch mode (DispMod)",
+     "reason": "17023 DispMod: 0 not set, 1 charge, 2 discharge, 3 standby; 0xFFFF gives no value. Keeps the last command after a dispatch ends.",
+     "source": "franklinwh-modbus src/franklinwh_modbus/registers/franklinwh_17000.json, DispMod, commit 1e518ab (MIT, Copyright (c) 2026 david2069). Not documented by FranklinWH; tested there on V12R02B60D00 and V12R02B65D00, one site."},
+    {"id": "fwh-r-disp-w", "name": "disp_w", "address": 17024, "type": "uint16", "units": "W", "label": "Dispatch power (DispW)",
+     "reason": "17024 DispW: power magnitude; the direction comes from DispMod. Keeps the last command after a dispatch ends.",
+     "source": "franklinwh-modbus src/franklinwh_modbus/registers/franklinwh_17000.json, DispW, commit 1e518ab (MIT, Copyright (c) 2026 david2069). Not documented by FranklinWH; tested there on V12R02B60D00 and V12R02B65D00, one site."},
+    {"id": "fwh-r-disp-timeout", "name": "disp_timeout", "address": 17025, "type": "uint32", "units": "s", "label": "Dispatch time limit (DispTmOut)",
+     "reason": "17025-17026 DispTmOut: seconds as written; it does not count down. 0xFFFFFFFF at rest, assumed to mean no time limit. Keeps the last command after a dispatch ends.",
+     "source": "franklinwh-modbus src/franklinwh_modbus/registers/franklinwh_17000.json, DispTmOut, commit 1e518ab (MIT, Copyright (c) 2026 david2069). Not documented by FranklinWH; tested there on V12R02B60D00 and V12R02B65D00, one site."},
+    {"id": "fwh-r-disp-soc", "name": "disp_soc", "address": 17027, "type": "uint16", "scale": 0.1, "units": "%", "label": "Dispatch target SoC (DispSoC)",
+     "reason": "17027 DispSoC: target state of charge in 0.1 % steps (200 = 20.0 % at rest). Keeps the last command after a dispatch ends.",
+     "source": "franklinwh-modbus src/franklinwh_modbus/registers/franklinwh_17000.json, DispSoC, commit 1e518ab (MIT, Copyright (c) 2026 david2069). Not documented by FranklinWH; tested there on V12R02B60D00 and V12R02B65D00, one site."}
   ],
   "constants": [
     {"id": "fwh-c-band", "name": "battery_idle_band_w", "value": 50, "units": "W",
@@ -160,6 +175,17 @@
      "inputs": {"v": "702.WDisChaRteMaxRtg"},
      "formula": "v * rating_scale_fix if 0 < v < rating_min_plausible_w else v",
      "reason": "R3: as the charge rating.",
-     "source": "hilman2/ha-sunspec2 custom_components/sunspec2/vendors/franklinwh.py (battery_rating), commit cb91e42 (MIT)"}
+     "source": "hilman2/ha-sunspec2 custom_components/sunspec2/vendors/franklinwh.py (battery_rating), commit cb91e42 (MIT)"},
+    {"id": "fwh-n12-dispatch", "output": "battery_dispatch", "label": "Battery dispatch",
+     "inputs": {"ena": "raw.disp_ena", "wset": "704.WSetEna", "s": "raw.grid_status"},
+     "formula": "'force_both' if first(ena, -1) == 1 and first(wset, -1) == 1 else ('force_extensions' if first(ena, -1) == 1 else ('force_sunspec' if first(wset, -1) == 1 else ('unknown' if first(ena, -1) == -1 or first(wset, -1) == -1 or first(s, -1) == -1 else ('source_unknown' if first(s, -1) == 6 else 'none'))))",
+     "values": [["none", "None: 17022 DispEna and M704 WSetEna are both 0, and 15016 does not read 6"],
+                ["force_extensions", "Force (Modbus extensions): 17022 DispEna is 1"],
+                ["force_sunspec", "Force (Modbus SunSpec): M704 WSetEna is 1"],
+                ["force_both", "Force (Modbus SunSpec and Modbus extensions): both are 1; which one the aGate follows is not known"],
+                ["source_unknown", "Dispatch active (source unknown): 15016 reads 6 but neither flag is set. Not called VPP: no VPP dispatch has been measured"],
+                ["unknown", "Not known: a flag that is not set, or 15016, could not be read"]],
+     "reason": "N12: which path is driving the battery, as franklinwh-modbus dispatch_source() decides it: keyed on 17022 alone, because 17023-17027 keep the last command after a dispatch ends; a path that reads 1 is named even when the other could not be read; 'unknown' when a path that is off, or 15016, could not be read. A 17000 dispatch leaves M704 WSet at 0, and 15016 reads 6 during it (V12R02B65D00, one site, 2026-12-14, relayed on #105).",
+     "source": "franklinwh-modbus src/franklinwh_modbus/controller.py dispatch_source(), commit b162afa (MIT, Copyright (c) 2026 david2069), restated as data (no library); 'source unknown' for 15016 = 6 as agreed with the franklinwh-direct-connect-bridge session on 2026-12-14; register meanings from src/franklinwh_modbus/registers/franklinwh_17000.json, commit 1e518ab"}
   ]
 }
