@@ -62,3 +62,34 @@ No "VPP": nothing measured supports it (the Direct Connect session's runs, #105)
 3. A real VPP dispatch: never seen, so never named.
 4. Home Assistant in the VM (G1): the new entities are published by the existing code path; G1 runs in the next release's gate.
 5. Notifications, writes through 17000, and keeping the values in history: not in this item.
+
+## Results
+
+1. Unit and page tests: `tests/test_franklinwh_set.py` 61 passed; `tests/test_ui_nav.py` with `tests/test_ui_dispatch.py` 23 passed. `tests/test_dashboard.py` now also checks the card's `raw.` keys against the set's readings.
+2. Mutation check, each alone, each run limited to 180 s, the file restored after (an earlier run without a limit hung and was stopped; its results were not used):
+
+   | Broken | Failed |
+   |---|---|
+   | a command shown while its path is off | 17000 dispatch shows its command |
+   | the card drawn without the rule | not drawn without the FranklinWH rule |
+   | the old words ("Force (SunSpec)") | each source is named |
+   | None shown in amber | at rest |
+   | the SunSpec sign reversed | the SunSpec command |
+   | WSetPct ignored | the SunSpec command |
+   | a missing part shown as 0 | a part with no value is a dash |
+   | "No limit" not named | no time limit |
+   | "both" when only one flag is set | 5 in `test_franklinwh_set.py` |
+   | "source unknown" called none | N12 values |
+   | a register not read called none | a register not read |
+   | 0xFFFF on DispEna read as a value | readings decode |
+   | a card key renamed (`raw.disp_soc`, `raw.disp_mod`, `raw.disp_w`) | every dashboard key exists |
+
+   "SunSpec checked before extensions" changed nothing: with "both" checked first the order of the other two cannot matter, so it was replaced by "both when only one flag is set".
+3. End to end on 2026-12-16, emulator only:
+   - V12 profile at rest: 459 points (453 before), `label.battery_dispatch` `none`; the card shows None and aGate status, at 1440 px and 390 px, no sideways scroll, no console errors.
+   - The bridge stopped, 17022–17027 written in the emulator as [1, 1, 2000, 0, 600, 990], the bridge started again: `force_extensions`, 15016 read 6, and the card shows "Force (Modbus extensions)", "Force Charge 2000 W, target 99%" and "600 s". Looked at by eye: two columns wrapped the command line on desktop, so the card now uses one column, as Solar AC Inputs.
+   - V10 profile (no 17000–17099): the five readings have no value (Modbus exception 2), logged once each; `label.battery_dispatch` reads `unknown` and the card shows "Not known (a register could not be read)". Each poll still tries the six reads (one block, then each alone), as for any refused reading.
+4. Full suite 872 passed; ruff clean; mkdocs `--strict` built.
+5. G1s on 5b9dba2 against the emulator: **50/50**.
+6. G1 on 5b9dba2 (the VM: HAOS 18.4, Core 2026.12.0, Supervisor 2026.12.2, aarch64), fresh install, the emulator as the device, the add-on pinned to the commit by hand (#106): **58/58**. The Customise check inside Home Assistant listed the new card. Home Assistant then had "Battery dispatch" (enabled) and the five raw sensors (disabled by integration), nothing else new.
+7. Not covered: a real aGate, a SunSpec dispatch end to end (the emulator's M704 was not driven; page tests cover the wording), and a real VPP dispatch.
