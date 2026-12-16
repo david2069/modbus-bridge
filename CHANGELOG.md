@@ -6,6 +6,8 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
 ### Added
 
 - **Battery Dispatch** on the Dashboard, for a FranklinWH aGate: says whether the battery is being driven by the Modbus extension registers (17022–17027), by Modbus SunSpec (`704.WSetEna`), by both, or by a dispatch whose source is not known, with each active path's command (for example "Force Charge 5000 W, target 80%"), in Direct Connect's words. Read only. **Home Assistant** gets a new sensor, **"Battery dispatch"** (`label.battery_dispatch`), and five raw sensors for 17022–17027, disabled by default as every raw reading (#110).
@@ -87,7 +89,8 @@ The first release.
 - Checking or saving a user reading no longer reads the device while its Modbus client is paused, refused or not yet checked after a lost link; it answers 503 with the reason, as the register reader does, and a paused link stays closed (#13).
 - A write that the device accepted but whose read-back then failed was reported as "nothing was written". It is now reported as written but not confirmed, with the read-back error, and the control log records the result (#12).
 
-[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/david2069/modbus-bridge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/david2069/modbus-bridge/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/david2069/modbus-bridge/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/david2069/modbus-bridge/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/david2069/modbus-bridge/compare/v0.1.0...v0.2.0
