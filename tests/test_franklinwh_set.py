@@ -32,6 +32,7 @@ LABELS = {
     "battery_power_fine",  # N11
     "battery_charge_rating",  # R3
     "battery_discharge_rating",
+    "battery_dispatch",  # N12 (#110)
 }
 
 
@@ -224,3 +225,55 @@ def test_hide_quirks_have_sources_and_switch_off() -> None:
     quirks = found(off=sorted(ids))
     for key in ("714.DCA", "714.Prt[1].DCA", "701.DERMode"):
         assert quirks.apply(state(key, 0)) is not None
+
+
+# N12 (#110): which path drives the battery. 17022 DispEna, M704 WSetEna, 15016.
+@pytest.mark.parametrize(
+    ("ena", "wset", "status", "expected"),
+    [
+        (0, 0, 2, "none"),
+        (1, 0, 6, "force_extensions"),
+        (1, 0, 2, "force_extensions"),  # 17022 alone decides, whatever 15016 reads
+        (0, 1, 6, "force_sunspec"),
+        (1, 1, 6, "force_both"),
+        (0, 0, 6, "source_unknown"),  # never "VPP": nothing measured supports it
+        (0, 0, 1, "none"),
+    ],
+)
+def test_n12_battery_dispatch(ena: int, wset: int, status: int, expected: str) -> None:
+    out = run(found(), raw__disp_ena=ena, p704__WSetEna=wset, raw__grid_status=status)
+    assert out["battery_dispatch"].value == expected
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        # A path that reads 1 is named even when the other could not be read (dispatch_source).
+        ({"p704__WSetEna": 1, "raw__grid_status": 6}, "force_sunspec"),  # no 17000 block
+        ({"raw__disp_ena": 1, "raw__grid_status": 6}, "force_extensions"),  # no M704
+        ({"raw__disp_ena": 1, "p704__WSetEna": 1}, "force_both"),  # no 15016
+        # A path that is off, or 15016, could not be read: not known, never "none".
+        ({"p704__WSetEna": 0, "raw__grid_status": 6}, "unknown"),
+        ({"raw__disp_ena": 0, "raw__grid_status": 2}, "unknown"),
+        ({"raw__disp_ena": 0, "p704__WSetEna": 0}, "unknown"),
+        ({"raw__disp_ena": None, "p704__WSetEna": 0, "raw__grid_status": 2}, "unknown"),
+    ],
+)
+def test_n12_a_register_not_read(values: dict, expected: str) -> None:
+    quirks = found()
+    assert run(quirks, **values)["battery_dispatch"].value == expected
+    assert "fwh-n12-dispatch" not in quirks.engine.errors
+
+
+def test_dispatch_readings_decode() -> None:
+    by_id = readings()
+    assert [by_id[f"fwh-r-disp-{n}"].address for n in ("ena", "mod", "w", "timeout", "soc")] == [
+        17022, 17023, 17024, 17025, 17027,
+    ]  # fmt: skip
+    assert by_id["fwh-r-disp-ena"].decode([0xFFFF]) is None
+    assert by_id["fwh-r-disp-mod"].decode([0xFFFF]) is None
+    assert by_id["fwh-r-disp-soc"].decode([990]) == 99.0
+    assert by_id["fwh-r-disp-timeout"].decode([0, 180]) == 180
+    assert by_id["fwh-r-disp-timeout"].decode([0xFFFF, 0xFFFF]) == 0xFFFFFFFF
+    for rid in ("ena", "mod", "w", "timeout", "soc"):
+        assert "franklinwh_17000.json" in by_id[f"fwh-r-disp-{rid}"].source

@@ -223,8 +223,9 @@ The FranklinWH sources are from franklinwh-modbus's published documentation.
 | N9 | `battery_inverter_state` | Idle, charging, discharging, fault, … | Not yet defined. hilman2 derives it from M714 DCW and M701 InvSt |
 | N10 | `agate_status` (was `grid_connection_status`, #105) | On-grid, off-grid, restarting, dispatch active, … | 15016 (values seen at one site only, unconfirmed) |
 | N11 | `battery_power_fine` | Battery power at 1 W resolution | 15013, negative = charging |
+| N12 | `battery_dispatch` (#110) | What drives the battery: none, Force (Modbus extensions), Force (Modbus SunSpec), both, dispatch active (source unknown), or unknown (a register could not be read) | 17022 DispEna, M704 WSetEna, 15016 (one site, unconfirmed elsewhere) |
 
-Each label with a fixed set of values (N7, N9, N10) carries a plain-English description for each value.
+Each label with a fixed set of values (N7, N9, N10) carries a plain-English description for each value. N12 also has N10's and M704's inputs.
 
 ## 3a. Constants and derived fields, evaluated at runtime
 

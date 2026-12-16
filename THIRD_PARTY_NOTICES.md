@@ -31,6 +31,17 @@ This project is MIT-licensed (see `LICENSE`). It includes the work below, under 
 - Licence: MIT. Copyright (c) 2026 david2069.
 - Where it is used here: `src/modbus_bridge/quirk_sets/franklinwh.json`. Register addresses, types, units, evidence notes and the 15507 and 15016 values are restated as data. No code is copied.
 - Also: path `docs/FRANKLINWH_SUNSPEC_QUIRKS.md` ("Firmware difference: the 40000 mirror"), commit `3a6818e1985f72658a66e286c13cf74d247c7dc9` (2026-12-03), and `src/franklinwh_modbus/firmware_quirks.json` (`pdu_40000_write_response_address`). Used for the write quirk `fwh-w-base0` in the same file: the aGate answers a write at 40000+ with the base-0 address. Restated as data; no code is copied.
+- Also: path `src/franklinwh_modbus/registers/franklinwh_17000.json`, commit `1e518ab74f2c133caca20e477b0067a46dca37f0` (2026-12-04): the addresses, types, scales, units and value meanings of 17022–17027 (DispEna, DispMod, DispW, DispTmOut, DispSoC), with their point names. Used for the readings `fwh-r-disp-*` and the rule `fwh-n12-dispatch` in the same file, and the Dashboard's Battery Dispatch card (#110). Restated as data; franklinwh-modbus is not a dependency, and no code is copied.
+
+- Also: path `src/franklinwh_modbus/controller.py` `dispatch_source()`, commit `b162afa0c2d9164b8dbe73e61a5f04cfc9eae721` (develop, 2026-12-16): which path is on (17022 alone for the extensions; a path that is on is named even when the other could not be read; not known when a path that is off could not be read), and M704's command (WSetMod 1: WSet watts, else WSetPct; > 0 discharging). Restated as data in the rule `fwh-n12-dispatch` and in the Battery Dispatch card (#110); no code is copied.
+
+## 18. franklinwh-direct-connect-bridge (the Battery Dispatch card's words)
+
+- Repo: <https://github.com/david2069/franklinwh-direct-connect-bridge>
+- Paths: `src/franklinwh_direct_connect_bridge/battery_control.py` `source_text`, and `static/js/app.js` `remoteForcePill`, `remoteForceText` (commit `739fe951271e3a6bbdd44b976d2c7e8bc2bbd8c7`)
+- Also: "Dispatch active (source unknown)" for 15016 = 6 with neither flag set, and no "VPP", as agreed with that repo's session on 2026-12-14, with its measurements on one site (V12R02B65D00), relayed on #105.
+- Licence: MIT. Copyright (c) 2026 david2069.
+- Where it is used here: `src/modbus_bridge/ui/index.html` and the rule `fwh-n12-dispatch` (#110): the path names (Modbus extensions, Modbus SunSpec, both) and the command's form ("Force Charge 5000 W, target 80%"). No code is copied. Not taken: the Release button (this card is read only) and "sent by another controller".
 
 ## 5. hilman2/ha-sunspec2 (FranklinWH rules)
 
