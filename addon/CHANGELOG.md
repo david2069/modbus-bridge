@@ -7,6 +7,33 @@ The developer changelog, with every change in detail, is
 [CHANGELOG.md](https://github.com/david2069/modbus-bridge/blob/main/CHANGELOG.md) in the
 repository.
 
+## 0.4.0 — 2026-12-16
+
+### Changed — check your automations
+- **The sensor "Grid connection status" is now "aGate status"** (`label.agate_status`), on a
+  FranklinWH aGate. It also says when a power dispatch is active or the aGate is restarting.
+  The old entity is removed at the first start after the upgrade: **change any automation or
+  dashboard that used it.**
+
+### Added
+- **Battery Dispatch** on the Dashboard, for a FranklinWH aGate: whether the battery is
+  being driven through the Modbus extension registers, through Modbus SunSpec, or both, and
+  the command (for example "Force Charge 5000 W, target 80%"). Read only. A new sensor,
+  **"Battery dispatch"**, and five raw sensors (disabled by default).
+- **Customise the Dashboard:** Settings → This browser → **Customise…** picks which cards and
+  top-bar items show, and their order.
+- **Top bar:** names the open tab, with **Refresh** and a dark/light switch.
+- **Pause, Resume now and Restart** show each step and say they worked only when the device
+  shows it. The page asks before it changes **Allow writes**, pauses or restarts.
+
+### Changed
+- **Grid** on the Dashboard shows **Connected** or **Disconnected**, now on an aGate too.
+- **Settings** is in sub-tabs (Writes, Modbus client, MQTT, Write list, This browser), with
+  the explanations behind a small **(?)**. Nothing was removed.
+
+### Fixed
+- A failed Pause, Resume or Restart was hidden by the next refresh; it now shows as an error.
+
 ## 0.3.0 — 2026-12-12
 
 ### Added
