@@ -23,8 +23,9 @@ VM hold it); the tool forwards it to host 18180 through the QEMU monitor (#106).
 ``--commit`` (a commit, branch or tag) is required. For a local add-on (``local_…``) the tool
 copies ``addon/`` as it is in that commit into the VM's ``/local_apps`` with ``BRIDGE_REF``
 set to the full commit; a store add-on builds its own tag. Either way, the check "the add-on
-runs the commit asked for" reads the commit pip recorded inside the add-on's container and
-fails if it differs (#106). It UNINSTALLS the add-on first, so every run is a fresh install
+runs the commit asked for" reads the commit the add-on's start line names (from pip's record;
+the VM's SSH is the Terminal & SSH add-on, which cannot see Docker) and fails if it differs
+or is missing (#106). It UNINSTALLS the add-on first, so every run is a fresh install
 with a fresh /data.
 """
 
@@ -137,14 +138,10 @@ def pin_local(vm: pathlib.Path, slug: str, commit: str) -> None:
     )
 
 
-def running_commit(vm: pathlib.Path, slug: str) -> str:
-    """The commit pip recorded for modbus-bridge inside the add-on's container."""
-    out = vm_ssh(
-        vm,
-        f'docker exec addon_{slug} python3 -c "import importlib.metadata as m; '
-        "print(m.distribution('modbus-bridge').read_text('direct_url.json'))\"",
-    )
-    return (json.loads(out).get("vcs_info") or {}).get("commit_id") or ""
+def logged_commit(log: str) -> str:
+    """The commit the add-on's start line names (modbus_bridge.addon.installed), or ""."""
+    found = re.findall(r"installed from commit ([0-9a-f]{40})\b", log)
+    return found[-1] if found else ""
 
 
 def wait_for(call, seconds: float, errors: tuple = (RuntimeError, OSError)):
@@ -161,12 +158,10 @@ def wait_for(call, seconds: float, errors: tuple = (RuntimeError, OSError)):
             time.sleep(10)
 
 
-def commits_match(asked: str, ref: str, running: str | Exception) -> tuple[bool, str]:
+def commits_match(asked: str, ref: str, running: str) -> tuple[bool, str]:
     """(ok, detail) for "the add-on runs the commit asked for"."""
-    if isinstance(running, Exception):
-        return False, f"asked {ref} ({asked[:12]}); could not read the add-on's: {running}"
     if not running:
-        return False, f"asked {ref} ({asked[:12]}); the add-on's install names no commit"
+        return False, f"asked {ref} ({asked[:12]}); the add-on's log names no commit"
     return running == asked, f"asked {ref} ({asked[:12]}), the add-on runs {running[:12]}"
 
 
@@ -332,11 +327,6 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         health = f"{type(e).__name__}"
     save("health", health)
     check("the add-on's version is the bridge's", *versions_match(ainfo.get("version"), health))
-    try:
-        running: str | Exception = running_commit(vm, slug)
-    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as e:
-        running = e
-    check("the add-on runs the commit asked for", *commits_match(commit, a.commit, running))
     notes.append(
         f"--commit {a.commit} ({commit[:12]}); health reports version "
         f"{(health or {}).get('version') if isinstance(health, dict) else health}"
@@ -515,6 +505,10 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         "the bridge took the broker from the Supervisor",
         bool(broker) and broker[-1].endswith("from the Home Assistant Supervisor"),
         broker[-1][broker[-1].find("MQTT broker:") :][:160] if broker else "no broker line",
+    )
+    # Which code the Supervisor built: the add-on's start line, from pip's record (#106).
+    check(
+        "the add-on runs the commit asked for", *commits_match(commit, a.commit, logged_commit(log))
     )
     notes.append(f"{len(starts)} container start(s) in the Supervisor's log; this run's is judged")
     notes.append(f"run started {run_start} (VM time)")

@@ -6,6 +6,10 @@ This file starts on 2026-12-06; for the work before this date, see the git histo
 
 ## [Unreleased]
 
+### Added
+
+- The Home Assistant add-on's log starts with one line naming the bridge's version and the commit it was installed from (`Modbus Connection Bridge 0.4.0, installed from commit …`), so a log shows which code is running (#106).
+
 ## [0.4.0] - 2026-12-16
 
 ### Added

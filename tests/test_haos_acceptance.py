@@ -236,35 +236,26 @@ def test_a_store_add_on_is_not_copied(tmp_path, monkeypatch) -> None:
     [
         (COMMIT, True, "asked v9 (0123456789ab), the add-on runs 0123456789ab"),
         ("fedcba98" * 5, False, "asked v9 (0123456789ab), the add-on runs fedcba98fedc"),
-        ("", False, "asked v9 (0123456789ab); the add-on's install names no commit"),
-        (RuntimeError("ssh: refused"), False,
-         "asked v9 (0123456789ab); could not read the add-on's: ssh: refused"),
+        ("", False, "asked v9 (0123456789ab); the add-on's log names no commit"),
     ],
-)  # fmt: skip
+)
 def test_the_add_on_must_run_the_commit_asked_for(running, ok, detail) -> None:
     assert haos.commits_match(COMMIT, "v9", running) == (ok, detail)
 
 
 @pytest.mark.parametrize(
-    ("answer", "commit"),
+    ("log", "commit"),
     [
-        ('{"url": "https://example.invalid/x.git", "vcs_info": {"vcs": "git", '
-         f'"commit_id": "{COMMIT}", "requested_revision": "v9"}}}}', COMMIT),
-        ('{"url": "file:///src", "dir_info": {}}', ""),  # not installed from git
+        (f"s6\nModbus Connection Bridge 9.9.9, installed from commit {COMMIT}\nINFO x\n", COMMIT),
+        ("Modbus Connection Bridge 9.9.9, installed commit not recorded (not a git install)\n", ""),
+        ("INFO an add-on before #106 prints no start line\n", ""),
+        (f"installed from commit {COMMIT[:12]}\n", ""),  # a short commit is not enough
+        # A restart within the run: the last start is the code running now.
+        (f"installed from commit {'f' * 40}\nINFO x\ninstalled from commit {COMMIT}\n", COMMIT),
     ],
-)  # fmt: skip
-def test_running_commit_reads_pips_record(monkeypatch, answer, commit) -> None:
-    sent: list = []
-    monkeypatch.setattr(haos, "vm_ssh", lambda vm, c, stdin=None: sent.append(c) or answer)
-    assert haos.running_commit(pathlib.Path("/vm"), SLUG) == commit
-    assert sent[0].startswith(f"docker exec addon_{SLUG} python3 -c")
-    assert "direct_url.json" in sent[0]
-
-
-def test_running_commit_with_no_record_is_an_error(monkeypatch) -> None:
-    monkeypatch.setattr(haos, "vm_ssh", lambda vm, c, stdin=None: "None\n")
-    with pytest.raises(ValueError):
-        haos.running_commit(pathlib.Path("/vm"), SLUG)
+)
+def test_the_commit_is_read_from_the_add_ons_start_line(log, commit) -> None:
+    assert haos.logged_commit(log) == commit
 
 
 @pytest.mark.parametrize(
