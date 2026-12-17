@@ -71,7 +71,10 @@ def fake_ha(monkeypatch, hang: set[str], calls: list) -> None:
     async def connect(url, max_size=None):
         yield Socket()
 
-    monkeypatch.setitem(sys.modules, "websockets", types.SimpleNamespace(connect=connect))
+    errors = types.SimpleNamespace(WebSocketException=type("WebSocketException", (Exception,), {}))
+    fake = types.SimpleNamespace(connect=connect, exceptions=errors)
+    monkeypatch.setitem(sys.modules, "websockets", fake)
+    monkeypatch.setitem(sys.modules, "websockets.exceptions", errors)
     token = types.SimpleNamespace(fresh=lambda: {"access_token": "test-token-not-secret"})
     monkeypatch.setitem(sys.modules, "hatoken", token)
     play = types.ModuleType("playwright.sync_api")
@@ -302,3 +305,46 @@ def test_waits_for_home_assistant_then_names_the_error(monkeypatch) -> None:
 
     with pytest.raises(RuntimeError, match="/info"):
         haos.wait_for(never, 0)
+
+
+def test_a_dropped_handshake_while_home_assistant_starts_is_waited_out(monkeypatch) -> None:
+    """Seen on the VM (#106): websockets' InvalidMessage, not an OSError, during the start."""
+
+    class Dropped(Exception):
+        pass
+
+    monkeypatch.setattr(haos.time, "sleep", lambda s: None)
+    tries = iter([Dropped("did not receive a valid HTTP response"), {"supervisor": "1"}])
+
+    def call():
+        x = next(tries)
+        if isinstance(x, Exception):
+            raise x
+        return x
+
+    assert haos.wait_for(call, 600, (RuntimeError, Dropped)) == {"supervisor": "1"}
+    with pytest.raises(Dropped):
+        haos.wait_for(lambda: (_ for _ in ()).throw(Dropped("x")), 600)  # not in errors
+
+
+def test_the_run_waits_out_a_dropped_handshake(tmp_path, monkeypatch) -> None:
+    """The run itself (not only wait_for) retries the handshake error Home Assistant gives
+    while it starts (#106)."""
+    calls: list = []
+    fake_ha(monkeypatch, {f"/store/addons/{SLUG}/install"}, calls)
+    monkeypatch.setattr(haos.atexit, "register", lambda fn: None)
+    monkeypatch.setattr(haos.time, "sleep", lambda s: None)
+    ws = sys.modules["websockets"]
+    real, dropped = ws.connect, [0]
+
+    def connect(url, max_size=None):
+        if not dropped[0]:
+            dropped[0] = 1
+            raise ws.exceptions.WebSocketException("did not receive a valid HTTP response")
+        return real(url, max_size=max_size)
+
+    monkeypatch.setattr(ws, "connect", connect)
+    with pytest.raises(SystemExit):  # stops at the install, which never answers
+        haos.main(args(tmp_path, "--limit", "1"))
+    assert dropped[0] == 1
+    assert ("/info", None) in calls

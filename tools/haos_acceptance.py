@@ -147,14 +147,14 @@ def running_commit(vm: pathlib.Path, slug: str) -> str:
     return (json.loads(out).get("vcs_info") or {}).get("commit_id") or ""
 
 
-def wait_for(call, seconds: float):
+def wait_for(call, seconds: float, errors: tuple = (RuntimeError, OSError)):
     """``call()``'s answer, retried every 10 s while it fails, for at most ``seconds``; then
     its last error (Home Assistant is still starting after the VM starts, #106)."""
     deadline = time.monotonic() + seconds
     while True:
         try:
             return call()
-        except (RuntimeError, OSError) as e:
+        except errors as e:
             if time.monotonic() + 10 > deadline:
                 raise
             print(f"waiting for Home Assistant: {e}", flush=True)
@@ -188,6 +188,7 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     sys.path.insert(0, str(vm))
     import hatoken
     import websockets
+    import websockets.exceptions
     from playwright.sync_api import sync_playwright
 
     async def _ws(msg: dict):
@@ -225,7 +226,9 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
 
     slug = a.slug
     forward_port(vm)
-    info = wait_for(lambda: sv("get", "/info"), HA_WAIT)
+    # While it starts, Home Assistant also drops the websocket handshake (#106, seen on the VM).
+    starting = (RuntimeError, OSError, websockets.exceptions.WebSocketException)
+    info = wait_for(lambda: sv("get", "/info"), HA_WAIT, starting)
     if slug.startswith("local_"):
         pin_local(vm, slug, commit)  # before the store reload, which then sees it (#87)
     # Without it the store answers from its last scan, and a local add-on just copied in is
