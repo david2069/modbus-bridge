@@ -191,3 +191,54 @@ def test_the_addon_changelog_leads_with_this_version() -> None:
     assert versions, "addon/CHANGELOG.md has no '## x.y.z' entries"
     version = re.search(r'^version: "([^"]+)"', CONFIG.read_text(encoding="utf-8"), re.M)
     assert version and versions[0] == version.group(1)
+
+
+# #106: the start line names the version and the commit pip recorded, or says it has none.
+
+
+class Dist:
+    def __init__(self, record):
+        self.version, self.record = "9.9.9", record
+
+    def read_text(self, name):
+        assert name == "direct_url.json"
+        return self.record
+
+
+COMMIT = "0123456789abcdef0123456789abcdef01234567"  # made up
+
+
+@pytest.mark.parametrize(
+    ("record", "line"),
+    [
+        (json.dumps({"url": "https://example.invalid/x.git",
+                     "vcs_info": {"vcs": "git", "commit_id": COMMIT}}),
+         f"Modbus Connection Bridge 9.9.9, installed from commit {COMMIT}"),
+        (json.dumps({"url": "file:///src", "dir_info": {"editable": True}}),
+         "Modbus Connection Bridge 9.9.9, installed commit not recorded (not a git install)"),
+        (None, "Modbus Connection Bridge 9.9.9, installed commit not recorded (not a git install)"),
+        (json.dumps({"vcs_info": {"commit_id": "v0.4.0"}}),
+         "Modbus Connection Bridge 9.9.9, installed commit not recorded (not a git install)"),
+    ],
+)  # fmt: skip
+def test_the_start_line(monkeypatch, record, line) -> None:
+    monkeypatch.setattr(addon.metadata, "distribution", lambda name: Dist(record))
+    assert addon.installed() == line
+
+
+def test_the_start_line_without_the_package(monkeypatch) -> None:
+    def missing(name):
+        raise addon.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(addon.metadata, "distribution", missing)
+    assert addon.installed().startswith("Modbus Connection Bridge: installed commit not known")
+
+
+def test_the_start_line_is_printed_before_the_bridge_runs(tmp_path, monkeypatch, capsys) -> None:
+    options = tmp_path / "options.json"
+    options.write_text("{}")
+    monkeypatch.setattr(addon, "installed", lambda: "START LINE")
+    ran = []
+    monkeypatch.setattr(addon.os, "execvpe", lambda *a: ran.append(capsys.readouterr().out))
+    addon.main([str(options)])
+    assert ran == ["START LINE\n"]

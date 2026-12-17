@@ -15,14 +15,18 @@ Supervisor's broker, and the add-on log.
         --device 10.0.2.2:5502 --out ~/dev/haos-qemu/results/runs
 
 The VM must be running (``start.sh``) and set up (``setup_fresh.py``: a test user,
-Mosquitto and the MQTT integration). 10.0.2.2 is the host as QEMU's user network shows it,
-so the emulator runs on the host (rule 6). The add-on's port 8080 is opened on guest 8180,
-not the siblings' 8101 (their add-ons in the same VM hold it); forward it to host 18180
-first, through the QEMU monitor, without restarting the VM:
+Mosquitto and the MQTT integration); the tool waits for Home Assistant to answer. 10.0.2.2
+is the host as QEMU's user network shows it, so the emulator runs on the host (rule 6). The
+add-on's port 8080 is opened on guest 8180, not the siblings' 8101 (their add-ons in the same
+VM hold it); the tool forwards it to host 18180 through the QEMU monitor (#106).
 
-    echo 'hostfwd_add tcp:127.0.0.1:18180-:8180' | nc -U ~/dev/haos-qemu/disk/monitor.sock
- It UNINSTALLS the add-on first, so every run is a
-fresh install with a fresh /data.
+``--commit`` (a commit, branch or tag) is required. For a local add-on (``local_…``) the tool
+copies ``addon/`` as it is in that commit into the VM's ``/local_apps`` with ``BRIDGE_REF``
+set to the full commit; a store add-on builds its own tag. Either way, the check "the add-on
+runs the commit asked for" reads the commit the add-on's start line names (from pip's record;
+the VM's SSH is the Terminal & SSH add-on, which cannot see Docker) and fails if it differs
+or is missing (#106). It UNINSTALLS the add-on first, so every run is a fresh install
+with a fresh /data.
 """
 
 from __future__ import annotations
@@ -30,11 +34,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import atexit
+import contextlib
 import datetime
 import json
 import pathlib
 import re
 import signal
+import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -57,6 +64,105 @@ NO_VALUE_YET = ("_last_command", "_last_command_result")
 WS_SLACK = 30
 SV_TIMEOUT = 60  # the Supervisor's limit for a call that names none
 RUN_LIMIT = 3600  # the whole run, seconds (#76); --limit changes it
+HA_WAIT = 600  # seconds to wait for Home Assistant to answer after the VM starts (#106)
+HOSTFWD = f"tcp:127.0.0.1:18180-:{GUEST_PORT}"
+SSH_PORT = 12222  # start.sh forwards the VM's SSH (22222) here
+REPO = pathlib.Path(__file__).resolve().parent.parent
+
+
+def resolve(ref: str) -> str:
+    """The full commit ``ref`` names in this clone; stops the run if git cannot say."""
+    r = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if r.returncode != 0 or not r.stdout.strip():
+        raise SystemExit(f"--commit {ref!r}: git cannot resolve it to a commit in {REPO.name}")
+    return r.stdout.strip()
+
+
+def vm_ssh(vm: pathlib.Path, command: str, stdin: bytes | None = None) -> str:
+    """Run ``command`` on the VM's host OS over SSH; its output, or RuntimeError."""
+    r = subprocess.run(
+        ["ssh", "-o", f"UserKnownHostsFile={vm / 'disk' / 'known_hosts_modbus_bridge'}",
+         "-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=10",
+         "-o", "LogLevel=ERROR", "-p", str(SSH_PORT), "root@127.0.0.1", command],
+        input=stdin, capture_output=True, timeout=300,
+    )  # fmt: skip
+    if r.returncode != 0:
+        raise RuntimeError(f"ssh: {r.stderr.decode(errors='replace').strip()[:300]}")
+    return r.stdout.decode(errors="replace")
+
+
+def monitor(vm: pathlib.Path, command: str) -> str:
+    """Send one command to the QEMU monitor (start.sh's disk/monitor.sock); its answer."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5)
+        s.connect(str(vm / "disk" / "monitor.sock"))
+        s.sendall(command.encode() + b"\n")
+        out = b""
+        with contextlib.suppress(TimeoutError):
+            while chunk := s.recv(65536):
+                out += chunk
+                if out.rstrip().endswith(b"(qemu)") and command.encode() in out:
+                    break
+    return out.decode(errors="replace")
+
+
+def forward_port(vm: pathlib.Path) -> None:
+    """Host 18180 → guest 8180, which start.sh does not forward; stops the run if missing."""
+    if "18180" in monitor(vm, "info usernet"):
+        return
+    monitor(vm, f"hostfwd_add {HOSTFWD}")
+    if "18180" not in monitor(vm, "info usernet"):
+        raise SystemExit(f"the QEMU monitor did not add the forward {HOSTFWD}")
+
+
+def pin_local(vm: pathlib.Path, slug: str, commit: str) -> None:
+    """Copy addon/ as it is in ``commit`` to the VM's /local_apps/<slug without local_>, as the
+    test copy ("(test)", its own slug), with BRIDGE_REF the full commit (#106)."""
+    folder = slug.removeprefix("local_")
+    tar = subprocess.run(
+        ["git", "-C", str(REPO), "archive", f"{commit}:addon"], capture_output=True, check=True
+    ).stdout
+    vm_ssh(
+        vm,
+        f"set -e; rm -rf /local_apps/{folder}; mkdir -p /local_apps/{folder}; "
+        f"cd /local_apps/{folder}; tar -xf -; "
+        "sed -i -e 's/^name: .*/name: \"Modbus Connection Bridge (test)\"/' "
+        f"-e 's/^slug: .*/slug: {folder}/' config.yaml; "
+        f"sed -i 's/^ARG BRIDGE_REF=.*/ARG BRIDGE_REF={commit}/' Dockerfile; "
+        f"grep -qx 'ARG BRIDGE_REF={commit}' Dockerfile",
+        tar,
+    )
+
+
+def logged_commit(log: str) -> str:
+    """The commit the add-on's start line names (modbus_bridge.addon.installed), or ""."""
+    found = re.findall(r"installed from commit ([0-9a-f]{40})\b", log)
+    return found[-1] if found else ""
+
+
+def wait_for(call, seconds: float, errors: tuple = (RuntimeError, OSError)):
+    """``call()``'s answer, retried every 10 s while it fails, for at most ``seconds``; then
+    its last error (Home Assistant is still starting after the VM starts, #106)."""
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            return call()
+        except errors as e:
+            if time.monotonic() + 10 > deadline:
+                raise
+            print(f"waiting for Home Assistant: {e}", flush=True)
+            time.sleep(10)
+
+
+def commits_match(asked: str, ref: str, running: str) -> tuple[bool, str]:
+    """(ok, detail) for "the add-on runs the commit asked for"."""
+    if not running:
+        return False, f"asked {ref} ({asked[:12]}); the add-on's log names no commit"
+    return running == asked, f"asked {ref} ({asked[:12]}), the add-on runs {running[:12]}"
 
 
 def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the siblings')
@@ -64,13 +170,20 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
     ap.add_argument("--vm", required=True, help="the haos-qemu folder (disk/tokens.json)")
     ap.add_argument("--slug", required=True)
     ap.add_argument("--device", required=True, help="host:port of the emulator, as the VM sees it")
-    ap.add_argument("--commit", default="", help="the commit the add-on's BRIDGE_REF names")
+    ap.add_argument(
+        "--commit",
+        required=True,
+        help="commit, branch or tag to test: copied in for a local add-on, checked for any",
+    )
     ap.add_argument("--out", required=True)
     ap.add_argument("--limit", type=int, default=RUN_LIMIT, help="seconds for the whole run")
     a = ap.parse_args(argv)
-    sys.path.insert(0, str(pathlib.Path(a.vm).expanduser()))
+    commit = resolve(a.commit)  # before anything touches the VM
+    vm = pathlib.Path(a.vm).expanduser()
+    sys.path.insert(0, str(vm))
     import hatoken
     import websockets
+    import websockets.exceptions
     from playwright.sync_api import sync_playwright
 
     async def _ws(msg: dict):
@@ -107,7 +220,12 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         return ws(m, timeout + WS_SLACK)
 
     slug = a.slug
-    info = sv("get", "/info")
+    forward_port(vm)
+    # While it starts, Home Assistant also drops the websocket handshake (#106, seen on the VM).
+    starting = (RuntimeError, OSError, websockets.exceptions.WebSocketException)
+    info = wait_for(lambda: sv("get", "/info"), HA_WAIT, starting)
+    if slug.startswith("local_"):
+        pin_local(vm, slug, commit)  # before the store reload, which then sees it (#87)
     # Without it the store answers from its last scan, and a local add-on just copied in is
     # installed under its old version (#87).
     sv("post", "/store/reload", {}, 300)
@@ -209,11 +327,10 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         health = f"{type(e).__name__}"
     save("health", health)
     check("the add-on's version is the bridge's", *versions_match(ainfo.get("version"), health))
-    if a.commit:
-        notes.append(
-            f"BRIDGE_REF {a.commit}; health reports version "
-            f"{(health or {}).get('version') if isinstance(health, dict) else health}"
-        )
+    notes.append(
+        f"--commit {a.commit} ({commit[:12]}); health reports version "
+        f"{(health or {}).get('version') if isinstance(health, dict) else health}"
+    )
 
     # 3. Home Assistant's pages, at desktop and phone size, and the page through ingress.
     console: list[str] = []
@@ -388,6 +505,10 @@ def main(argv=None) -> int:  # noqa: C901, PLR0915 (one run, in order, as the si
         "the bridge took the broker from the Supervisor",
         bool(broker) and broker[-1].endswith("from the Home Assistant Supervisor"),
         broker[-1][broker[-1].find("MQTT broker:") :][:160] if broker else "no broker line",
+    )
+    # Which code the Supervisor built: the add-on's start line, from pip's record (#106).
+    check(
+        "the add-on runs the commit asked for", *commits_match(commit, a.commit, logged_commit(log))
     )
     notes.append(f"{len(starts)} container start(s) in the Supervisor's log; this run's is judged")
     notes.append(f"run started {run_start} (VM time)")
